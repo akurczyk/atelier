@@ -318,7 +318,7 @@ class Messages {
     if (rest.length) kids.push(h('section', { class: 'mh-list', 'aria-label': 'Conversations' }, pinned.length ? h('h2', null, 'Conversations') : null, rest.map(row)));
     if (newPeople.length) kids.push(h('section', { class: 'mh-list', 'aria-label': 'People' }, h('h2', null, 'People'), newPeople.map(personRow)));
     if (!list.length && !newPeople.length) kids.push(h('div', { class: 'msg-empty mh-empty' }, icon('message-circle', 40, 1.3),
-      all.length ? 'Nothing matches' : 'No conversations', h('small', null, all.length ? 'Try another search or filter in the inspector' : 'Start one with New Conversation in the inspector')));
+      all.length ? 'Nothing matches.' : 'No conversations.', h('small', null, all.length ? 'Try another search or filter in the inspector.' : 'Start one with + in the inspector.')));
     this.home.replaceChildren(...kids);
   }
   renderNew() {
@@ -348,7 +348,7 @@ class Messages {
     } else {
       const av = this.draft.length > 1 ? h('span', { class: 'mt-stack' }, this.draft.slice(0, 3).map(id => avatar(avatarOf(contact(id).name, contact(id).email), 44))) : avatar(avatarOf(contact(this.draft[0]).name, contact(this.draft[0]).email), 64);
       kids.push(h('div', { class: 'msg-empty' }, av, h('b', null, this.draft.map(id => contact(id).name).join(', ')),
-        h('small', null, existing ? `You already talk here — sending continues “${titleOf(existing)}”` : 'Say hello to start the conversation')));
+        h('small', null, existing ? `You already talk here — sending continues “${titleOf(existing)}”` : 'Say hello to start the conversation.')));
     }
     this.log.replaceChildren(...kids);
     this.sendBtn.disabled = !this.draft.length;
@@ -383,7 +383,7 @@ class Messages {
     const last = lastOf(c);
     if (last?.from === 'me' && S().receipts && !typing.has(c.id)) kids.push(h('div', { class: 'msg-receipt' }, last.read ? 'Read' : 'Delivered'));
     if (typing.has(c.id) && S().typing) kids.push(h('div', { class: 'msg them tail typing' }, group ? avatar(avatarOf(contact(typing.get(c.id))?.name || '?', contact(typing.get(c.id))?.email), 26) : null, h('div', { class: 'msg-col' }, h('div', { class: 'bubble' }, h('i'), h('i'), h('i')))));
-    if (!c.msgs.length) kids.push(h('div', { class: 'msg-empty' }, avatar(avatarOfConv(c), 56), h('b', null, titleOf(c)), h('small', null, 'Say hello — or drop a file or a link here')));
+    if (!c.msgs.length) kids.push(h('div', { class: 'msg-empty' }, avatar(avatarOfConv(c), 56), h('b', null, titleOf(c)), h('small', null, 'Say hello, or drop a file or a link here.')));
     this.log.replaceChildren(...kids);
     if (jump || nearBottom) this.log.scrollTop = this.log.scrollHeight;
   }
@@ -487,19 +487,23 @@ class Messages {
   getMenu() {
     const c = this.c;
     return [
-      { title: 'Conversation', items: [
-        { label: 'New Conversation', icon: 'plus', shortcut: 'Alt+N', action: () => this.newConversation(), pin: true },
-        { label: 'All Conversations', icon: 'arrow-left', disabled: this.mode === 'list', action: () => this.back() },
+      { title: 'File', items: [
+        { label: 'New Conversation', icon: 'message-circle', shortcut: 'Alt+N', action: () => this.newConversation() },
         { label: 'Open in New Window', icon: 'external', disabled: !c, action: () => this.ctx.open('messages', { id: this.convId }) },
         '-',
-        { label: c?.pinned ? 'Unpin' : 'Pin', disabled: !c, action: () => this.set('pinned', !c.pinned) },
-        { label: c?.muted ? 'Unmute' : 'Mute', disabled: !c, action: () => this.set('muted', !c.muted) },
-        { label: 'Delete Conversation…', icon: 'trash', disabled: !c, action: () => this.deleteConversation() },
+        { label: 'Show in Files', icon: 'folder', disabled: !c, action: () => this.ctx.reveal(c.id) },
+        '-',
+        { label: 'Delete…', icon: 'trash', disabled: !c, action: () => this.deleteConversation() },
       ] },
       { title: 'Go', items: [
-        { label: 'All Conversations', checked: this.mode === 'list', action: () => this.back() },
+        { label: 'All Conversations', icon: 'arrow-left', checked: this.mode === 'list', action: () => this.back() },
         '-',
         ...sorted().map(x => ({ label: titleOf(x), checked: x.id === this.convId, action: () => this.show(x.id) })),
+      ] },
+      { title: 'Conversation', items: [
+        { label: c?.pinned ? 'Unpin' : 'Pin', icon: 'pin', disabled: !c, action: () => this.set('pinned', !c.pinned) },
+        { label: c?.muted ? 'Unmute' : 'Mute', icon: 'bell-off', disabled: !c, action: () => this.set('muted', !c.muted) },
+        { label: 'Add Person…', icon: 'user-plus', disabled: !c, action: () => this.addPerson() },
       ] },
     ];
   }
@@ -516,25 +520,25 @@ class Messages {
   }
   homeInspector() {
     const all = allConvs();
-    const fr = frequent(6);
+    // people you have no conversation with yet (the window already lists the rest)
+    const fresh = sortedContacts().filter(p => !directWith(p.id)).sort((a, b) => (b.favorite - a.favorite) || a.name.localeCompare(b.name));
     return [
       // 1 · always open: find and filter, start something new
-      { title: 'Messages', action: { icon: 'plus', title: 'New conversation (new window)', action: () => this.newConversation() }, fields: [
+      { title: 'Messages', action: { icon: 'plus', title: 'New Conversation (Alt+N)', action: () => this.newConversation() }, fields: [
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search people & conversations', onInput: v => { this.q = v; this.render(); } },
         { type: 'segmented', id: 'filter', value: this.filter, options: [
           { value: 'all', label: 'All' },
           { value: 'unread', label: 'Unread' + (all.some(c => c.unread) ? ` (${all.filter(c => c.unread).length})` : '') },
           { value: 'groups', label: 'Groups' },
         ], onChange: v => { this.filter = v; this.render(); } },
-        { type: 'buttons', id: 'new', grow: true, buttons: [{ label: 'New Conversation', icon: 'plus', primary: true, action: () => this.newConversation() }] },
+        { type: 'note', id: 'hint', text: 'Alt-click opens in a new window.' },
       ] },
-      // 2 · open: people you talk to most
-      { title: 'People', fields: [
-        { type: 'list', id: 'ppl', maxRows: 6, avatarSize: 28, empty: 'No people yet',
-          items: fr.map(p => { const c = directWith(p.id); return { id: p.id, label: p.name, sub: c ? snippet(lastOf(c)) : 'Start a conversation', avatar: avatarOf(p.name, p.email), badge: c?.unread || null,
-            action: e => this.talkTo(p.id, e?.altKey),
-            actions: [{ icon: 'user', title: 'Open contact card', action: () => this.ctx.open('contacts', { id: p.id }) }] }; }) },
-        { type: 'note', id: 'hint', text: 'Click a conversation to read it here; Alt-click opens its own window.' },
+      // 2 · collapsed: people you have not talked to yet
+      { title: 'Start a Conversation', collapsed: true, fields: [
+        { type: 'list', id: 'ppl', maxRows: 6, avatarSize: 28, empty: 'You talk with all your contacts.',
+          items: fresh.map(p => ({ id: p.id, label: p.name, sub: p.company || p.email || '', avatar: avatarOf(p.name, p.email),
+            action: () => this.newConversation([p.id]),
+            actions: [{ icon: 'user', title: 'Open Contact Card', action: () => this.ctx.open('contacts', { id: p.id }) }] })) },
       ] },
     ];
   }
@@ -546,7 +550,7 @@ class Messages {
     return [
       { title: 'New Conversation', fields: [
         { type: 'text', id: 'pq', className: 'f-mto', icon: 'search', value: this.pq, placeholder: 'Find people', onInput: v => { this.pq = v; this.emit(); } },
-        { type: 'list', id: 'pick', maxRows: 8, avatarSize: 28, empty: 'Nobody matches',
+        { type: 'list', id: 'pick', maxRows: 8, avatarSize: 28, empty: 'Nobody matches.',
           items: list.map(p => ({ id: p.id, label: p.name, sub: p.company || p.email, avatar: avatarOf(p.name, p.email), active: this.draft.includes(p.id), actions: this.draft.includes(p.id) ? [{ icon: 'check', title: 'Picked', action: () => this.toggleDraft(p.id) }] : [], action: () => this.toggleDraft(p.id) })) },
         { type: 'note', id: 'pn', text: this.draft.length ? `${this.draft.length} picked${this.draft.length > 1 ? ' — a group' : ''}. Type below and send to start${existing ? ' (continues your existing conversation)' : ''}.` : 'Pick one person, or several for a group.' },
         { type: 'buttons', id: 'go', grow: true, buttons: [
@@ -554,24 +558,20 @@ class Messages {
           { label: 'Cancel', action: () => this.ctx.close() },
         ] },
       ] },
-      { title: 'Navigate', collapsed: true, fields: [
-        { type: 'buttons', id: 'nav', grow: true, buttons: [{ label: 'All Conversations', icon: 'arrow-left', action: () => { this.draft = []; this.back(); } }] },
-      ] },
     ];
   }
   convInspector() {
     const c = this.c;
     const sections = [
       // 1 · always open: where you are, how to get elsewhere
-      { title: 'Conversations', action: { icon: 'plus', title: 'New conversation (new window)', action: () => this.newConversation() }, fields: [
-        { type: 'buttons', id: 'nav', buttons: [
+      { title: 'Conversations', action: { icon: 'plus', title: 'New Conversation (Alt+N)', action: () => this.newConversation() }, fields: [
+        { type: 'buttons', id: 'nav', grow: true, buttons: [
           { label: 'All Conversations', icon: 'arrow-left', title: 'Back to all conversations (Esc)', action: () => this.back() },
-          { icon: 'pin', title: c.pinned ? 'Unpin' : 'Pin to the top of Messages', active: !!c.pinned, action: () => this.set('pinned', !c.pinned) },
         ] },
         { type: 'list', id: 'convs', maxRows: 5, avatarSize: 28,
           items: sorted().map(x => ({ id: x.id, label: titleOf(x), sub: snippet(lastOf(x)), avatar: avatarOfConv(x), active: x.id === this.convId, strong: x.unread > 0, badge: x.id === this.convId ? null : x.unread || null,
             action: e => this.show(x.id, e?.altKey) })) },
-        { type: 'note', id: 'hint', text: 'Alt-click opens a conversation in its own window.' },
+        { type: 'note', id: 'hint', text: 'Alt-click opens in a new window.' },
       ] },
     ];
     // 2 · open: who is in this conversation and what was shared
@@ -586,7 +586,7 @@ class Messages {
     }] });
     const shared = c.msgs.filter(m => m.att).reverse();
     sections.push({ title: 'Shared', fields: [{
-      type: 'list', id: 'shared', empty: 'Drop files or links into the conversation to share them',
+      type: 'list', id: 'shared', empty: 'Drop files or links into the conversation to share them.',
       items: shared.map(m => ({ id: m.id, label: m.att.name || m.att.title || m.att.url, sub: `${m.from === 'me' ? 'You' : contact(m.from)?.name.split(' ')[0]} · ${shortWhen(m.t)}`, icon: m.att.type === 'link' ? 'link' : 'paperclip',
         action: () => { if (m.att.type === 'link') this.ctx.openURL(m.att.url); else { const n = (m.att.id && vfs.get(m.att.id)) || vfs.all().find(x => x.name === m.att.name); n ? this.ctx.openNode(n) : toast('That file is no longer in your files'); } } })),
     }] });
@@ -598,7 +598,7 @@ class Messages {
       { type: 'color', id: 'bubble', label: 'Bubble color', value: c.bubble, allowNone: true, noneLabel: 'Accent color', swatches: ['#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#10b981', '#06b6d4', '#64748b'], onChange: v => this.set('bubble', v) },
       { type: 'slider', id: 'fs', label: 'Text size', min: 12, max: 20, value: c.textSize || 14, default: 14, unit: ' px', onInput: v => this.root.style.setProperty('--msg-fs', v + 'px'), onChange: v => this.set('textSize', v) },
       { type: 'buttons', id: 'del', grow: true, buttons: [
-        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: vfs.get(c.id)?.parent || DIR }) },
+        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(c.id) },
         { label: 'Delete…', icon: 'trash', danger: true, action: () => this.deleteConversation() },
       ] },
     ] });

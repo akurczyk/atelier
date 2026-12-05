@@ -24,7 +24,7 @@ class Notes {
     vfs.ensureNotes();
     this.q = '';
     this.area = h('textarea', { class: 'note-text', spellcheck: true, placeholder: 'Start typing — the first line is the title', 'aria-label': 'Note' });
-    this.empty = h('div', { class: 'note-empty' }, 'No note open', h('small', null, 'Create one with + in the inspector'));
+    this.empty = h('div', { class: 'note-empty' }, 'No note open.', h('small', null, 'Create one with + in the inspector.'));
     this.root = h('div', { class: 'note' }, this.area, this.empty);
     el.append(this.root);
     this.area.addEventListener('input', () => this.dirty());
@@ -135,6 +135,7 @@ class Notes {
     const c = vfs.create(n.parent, n.name, { kind: 'text', content: n.content, meta: { ...n.meta, pinned: false } });
     this.show(c.id, true);
   }
+  mailIt() { const n = this.node; if (!n) return; this.flush(); this.ctx.open('mail', { compose: { subject: noteTitle(n), body: '\n\n' + this.area.value } }); }
   async remove() {
     const n = this.node;
     if (!n) return;
@@ -160,14 +161,18 @@ class Notes {
   getMenu() {
     const n = this.node;
     return [
-      { title: 'Note', items: [
-        { label: 'New Note', icon: 'plus', shortcut: 'Alt+N', action: () => this.newNoteWindow(), pin: true },
-        { label: 'New Note in New Window', icon: 'external', action: () => this.ctx.open('notes', { new: true }) },
-        { label: n?.meta?.pinned ? 'Unpin' : 'Pin to Top', disabled: !n, action: () => this.setMeta({ pinned: !n.meta.pinned }) },
-        { label: 'Duplicate', icon: 'copy', disabled: !n, action: () => this.duplicate() },
+      { title: 'File', items: [
+        { label: 'New Note', icon: 'plus', shortcut: 'Alt+N', action: () => this.newNoteWindow() },
+        { label: 'Open in New Window', icon: 'external', disabled: !n, action: () => { this.flush(); this.ctx.open('notes', { id: n.id }); } },
         '-',
-        { label: 'Show in Files', icon: 'folder', disabled: !n, action: () => this.ctx.open('files', { id: n.parent }) },
-        { label: 'Delete Note…', icon: 'trash', disabled: !n, action: () => this.remove() },
+        { label: 'Duplicate', icon: 'copy', disabled: !n, action: () => this.duplicate() },
+        { label: 'Show in Files', icon: 'folder', disabled: !n, action: () => this.ctx.reveal(n.id) },
+        '-',
+        { label: 'Delete…', icon: 'trash', disabled: !n, action: () => this.remove() },
+      ] },
+      { title: 'Note', items: [
+        { label: n?.meta?.pinned ? 'Unpin' : 'Pin to Top', icon: 'pin', disabled: !n, action: () => this.setMeta({ pinned: !n.meta.pinned }) },
+        { label: 'Send by Email', icon: 'mail', disabled: !n, action: () => this.mailIt() },
       ] },
     ];
   }
@@ -176,11 +181,12 @@ class Notes {
     const list = allNotes().filter(x => !q || (x.content || '').toLowerCase().includes(q));
     const sections = [
       // 1 · always open: all notes and search
-      { title: 'Notes', action: { icon: 'plus', title: 'New note (Alt+N)', action: () => this.newNoteWindow() }, fields: [
+      { title: 'Notes', action: { icon: 'plus', title: 'New Note (Alt+N)', action: () => this.newNoteWindow() }, fields: [
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search notes', onInput: v => { this.q = v; this.emit(); } },
-        { type: 'list', id: 'list', maxRows: 8, empty: q ? 'No notes match' : 'No notes yet',
+        { type: 'list', id: 'list', maxRows: 8, empty: q ? 'No notes match.' : 'No notes yet.',
           items: list.map(x => ({ id: x.id, label: x.id === this.id ? noteTitle({ content: this.area.value }) : noteTitle(x), sub: (x.meta.pinned ? 'Pinned · ' : '') + shortWhen(x.modified) + (snippet(x) ? ' · ' + snippet(x) : ''),
             color: x.meta.color || undefined, icon: x.meta.color ? undefined : x.meta.pinned ? 'pin' : 'note', active: x.id === this.id, action: e => this.show(x.id, e?.altKey) })) },
+        { type: 'note', id: 'althint', text: 'Alt-click opens in a new window.' },
       ] },
     ];
     if (!n) return { scope: 'notes', sections };
@@ -191,15 +197,15 @@ class Notes {
       { type: 'color', id: 'color', label: 'Color tag', value: n.meta.color || null, allowNone: true, noneLabel: 'No color', swatches: COLORS, onChange: v => this.setMeta({ color: v }) },
       { type: 'buttons', id: 'acts', grow: true, buttons: [
         { label: 'Duplicate', icon: 'copy', action: () => this.duplicate() },
-        { icon: 'mail', title: 'Send by email', action: () => { this.flush(); this.ctx.open('mail', { compose: { subject: noteTitle(n), body: '\n\n' + text } }); } },
-        { icon: 'trash', title: 'Delete note', danger: true, action: () => this.remove() },
+        { icon: 'mail', title: 'Send by Email', action: () => this.mailIt() },
+        { icon: 'trash', title: 'Delete…', danger: true, action: () => this.remove() },
       ] },
     ] });
     // 3 · collapsed: details and appearance
     sections.push({ title: 'Info', collapsed: true, fields: [
       { type: 'info', id: 'info', rows: [['Words', (text.match(/\S+/g) || []).length], ['Characters', text.length], ['Created', formatDate(n.created)], ['Modified', formatDate(n.modified)], ['File', vfs.pathOf(n.id)]] },
       { type: 'buttons', id: 'fileacts', grow: true, buttons: [
-        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: n.parent }) },
+        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(n.id) },
         { label: 'Copy', icon: 'copy', action: () => { navigator.clipboard?.writeText(text).catch(() => {}); toast('Note copied'); } },
       ] },
     ] });

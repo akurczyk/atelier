@@ -127,7 +127,7 @@ class Mail {
     this.root.className = 'mail mail-box';
     this.root.replaceChildren(
       h('header', { class: 'mail-head' }, h('h1', null, boxName(this.box)), h('p', null, sub)),
-      rows.length ? h('div', { class: 'mlist' }, rows) : h('div', { class: 'mail-empty' }, icon('mailbox', 40, 1.3), this.q || this.filter !== 'all' ? 'No messages match' : 'No messages'));
+      rows.length ? h('div', { class: 'mlist' }, rows) : h('div', { class: 'mail-empty' }, icon('mailbox', 40, 1.3), this.q || this.filter !== 'all' ? 'No messages match.' : 'No messages.'));
   }
   renderMessage(m) {
     if (!m) return this.renderBox();
@@ -196,18 +196,23 @@ class Mail {
     if (this.msgId === m.id) { const next = list[0] && list.find(x => x.date < m.date) || list[0]; if (next) this.open(next); else this.back(); }
     else if (this.selId === m.id) { const next = list.find(x => x.date < m.date) || list[list.length - 1]; this.select(next?.id || null); }
   }
+  /** Move a message to another mailbox; it can be undone, so it happens at once with an Undo toast. */
   move(m, box) {
     if (!m || m.box === box) return;
+    const from = m.box, id = m.id;
     const unflag = (box === 'junk' || box === 'trash') && m.flagged;
-    if (unflag) updateMessage(m.id, { flagged: false });
-    moveMessage(m.id, box);
+    if (unflag) updateMessage(id, { flagged: false });
+    moveMessage(id, box);
     if (this.box !== 'flagged' || !m.flagged || unflag) this.afterRemoval(m);
+    const said = box === 'archive' ? 'Archived' : `Moved to ${boxName(box)}`;
+    toast(said, { undo: () => { if (!msg(id)) return; moveMessage(id, from); if (unflag) updateMessage(id, { flagged: true }); } });
   }
-  archive(m) { this.move(m, 'archive'); toast('Archived'); }
+  archive(m) { this.move(m, 'archive'); }
+  /** Move to Trash; inside Trash, delete for good (asks first). */
   async trash(m) {
     if (!m) return;
     if (m.box === 'trash') {
-      if (!(await this.ctx.confirm({ title: 'Delete this message for good?', message: `“${m.subject}” will be removed. This can’t be undone.`, ok: 'Delete', danger: true }))) return;
+      if (!(await this.ctx.confirm({ title: 'Delete this message for good?', message: `“${m.subject || '(no subject)'}” will be removed. This can’t be undone.`, ok: 'Delete', danger: true }))) return;
       deleteMessage(m.id);
       this.afterRemoval(m);
     } else this.move(m, 'trash');
@@ -400,23 +405,36 @@ class Mail {
 
   // ------------------------------------------------------------------ menus
   getMenu() {
-    const newMsg = { label: 'New Message', icon: 'mail', shortcut: 'Alt+N', action: () => this.newMessage(), pin: true };
+    const newMsg = { label: 'New Message', icon: 'mail', shortcut: 'Alt+N', action: () => this.newMessage() };
     if (this.compose) {
-      return [{ title: 'Message', items: [
-        newMsg,
-        { label: 'Send', icon: 'send', shortcut: 'Mod+Enter', inEditable: true, action: () => this.send() },
-        { label: 'Save Draft', icon: 'save', shortcut: 'Mod+S', action: () => this.saveDraft() },
-        { label: 'Attach File…', icon: 'link', action: () => this.attachSheet() },
-        '-',
-        { label: 'Discard', icon: 'trash', action: () => this.discard() },
-      ] }];
+      const draft = this.compose.id && msg(this.compose.id);
+      return [
+        { title: 'File', items: [
+          newMsg,
+          '-',
+          { label: 'Save Draft', icon: 'save', shortcut: 'Mod+S', action: () => this.saveDraft() },
+          { label: 'Attach File…', icon: 'paperclip', action: () => this.attachSheet() },
+          { label: 'Show in Files', icon: 'folder', disabled: !draft, action: () => this.ctx.reveal(this.compose.id) },
+          '-',
+          { label: 'Discard', icon: 'trash', action: () => this.discard() },
+        ] },
+        { title: 'Message', items: [
+          { label: 'Send', icon: 'send', shortcut: 'Mod+Enter', inEditable: true, action: () => this.send() },
+        ] },
+      ];
     }
     const m = msg(this.selId);
+    const inTrash = m?.box === 'trash';
     return [
-      { title: 'Message', items: [
+      { title: 'File', items: [
         newMsg,
-        { label: 'Get Mail', icon: 'download', action: getMail, pin: true },
+        { label: 'Open in New Window', icon: 'external', disabled: !m, action: () => this.open(m, true) },
         '-',
+        { label: 'Show in Files', icon: 'folder', disabled: !m, action: () => this.ctx.reveal(m.id) },
+        '-',
+        { label: inTrash ? 'Delete…' : 'Move to Trash', icon: 'trash', shortcut: 'Mod+Backspace', disabled: !m, action: () => this.trash(m) },
+      ] },
+      { title: 'Message', items: [
         { label: 'Reply', shortcut: 'Alt+R', disabled: !m, action: () => this.reply(m) },
         { label: 'Reply All', shortcut: 'Alt+Shift+R', disabled: !m, action: () => this.reply(m, true) },
         { label: 'Forward', shortcut: 'Alt+Shift+F', disabled: !m, action: () => this.forward(m) },
@@ -425,9 +443,10 @@ class Mail {
         { label: m?.read === false ? 'Mark as Read' : 'Mark as Unread', disabled: !m, action: () => this.toggleRead(m) },
         { label: 'Archive', disabled: !m || m.box === 'archive', action: () => this.archive(m) },
         { label: m?.box === 'junk' ? 'Not Junk' : 'Move to Junk', disabled: !m, action: () => this.junk(m) },
-        { label: 'Delete', icon: 'trash', shortcut: 'Mod+Backspace', disabled: !m, action: () => this.trash(m) },
       ] },
       { title: 'Mailbox', items: [
+        { label: 'Get Mail', icon: 'download', action: getMail, pin: true },
+        '-',
         ...allBoxes().map(b => ({ label: b.name, checked: this.box === b.id, action: () => this.openBox(b.id) })),
         '-',
         { label: 'New Mailbox…', icon: 'folder-plus', action: () => this.newMailbox() },
@@ -447,7 +466,7 @@ class Mail {
     const idx = list.findIndex(x => x.id === (this.msgId || this.selId));
     const sections = [
       // 1 · always open: where am I, how do I move
-      { title: 'Mailboxes', action: { icon: 'plus', title: 'New message (opens a new window)', action: () => this.newMessage() }, fields: [
+      { title: 'Mailboxes', action: { icon: 'plus', title: 'New Message (Alt+N)', action: () => this.newMessage() }, fields: [
         reading ? { type: 'buttons', id: 'nav', buttons: [
           { icon: 'arrow-left', title: `Back to ${boxName(this.box)} (Esc)`, action: () => this.back() },
           { icon: 'chevron-up', title: 'Newer message (↑)', disabled: idx <= 0, action: () => this.step(-1) },
@@ -459,6 +478,7 @@ class Mail {
           const n = b.id === 'drafts' ? inBox('drafts').length : b.id === 'sent' || b.id === 'archive' || b.id === 'trash' ? 0 : unread(b.id);
           return { id: b.id, label: b.name, icon: b.icon, active: b.id === this.box, badge: n || null, action: e => this.openBox(b.id, e?.altKey) };
         }) },
+        { type: 'note', id: 'althint', text: 'Alt + double-click opens in a new window.' },
       ] },
     ];
     // 2 · open: the selected message and what you do with it
@@ -467,7 +487,7 @@ class Mail {
         { type: 'note', id: 'dnote', text: `Draft to ${m.to.map(nameFor).join(', ') || 'nobody yet'} · ${shortWhen(m.date)}` },
         { type: 'buttons', id: 'dacts', grow: true, buttons: [
           { label: 'Continue Writing', icon: 'pencil', primary: true, action: () => this.editDraft(m) },
-          { icon: 'trash', title: 'Delete draft', danger: true, action: () => this.trash(m) },
+          { icon: 'trash', title: 'Move to Trash', danger: true, action: () => this.trash(m) },
         ] },
       ] });
     } else if (m) {
@@ -481,26 +501,29 @@ class Mail {
           { icon: 'archive', title: 'Archive', disabled: m.box === 'archive', action: () => this.archive(m) },
           { icon: 'flag', title: m.flagged ? 'Unflag' : 'Flag', active: m.flagged, action: () => this.flag(m) },
           { icon: 'mail', title: m.read ? 'Mark as unread' : 'Mark as read', active: !m.read, action: () => this.toggleRead(m) },
-          { icon: 'junk', title: m.box === 'junk' ? 'Not junk' : 'Move to Junk', active: m.box === 'junk', action: () => this.junk(m) },
-          { icon: 'trash', title: m.box === 'trash' ? 'Delete for good' : 'Move to Trash', action: () => this.trash(m) },
+          { icon: 'junk', title: m.box === 'junk' ? 'Not Junk' : 'Move to Junk', active: m.box === 'junk', action: () => this.junk(m) },
+          m.box === 'trash' ? { icon: 'trash', title: 'Delete…', danger: true, action: () => this.trash(m) } : { icon: 'trash', title: 'Move to Trash', action: () => this.trash(m) },
         ] },
         { type: 'select', id: 'move', label: 'Move to', value: m.box, options: allBoxes().filter(b => !b.smart).map(b => ({ value: b.id, label: b.name })), onChange: v => this.move(m, v) },
-        reading ? null : { type: 'buttons', id: 'openit', grow: true, buttons: [{ label: 'Read', icon: 'eye', action: () => this.open(m) }, { label: 'New Window', icon: 'external', action: () => this.open(m, true) }] },
+        reading ? null : { type: 'buttons', id: 'openit', grow: true, buttons: [{ label: 'Open', icon: 'eye', action: () => this.open(m) }, { label: 'New Window', icon: 'external', title: 'Open in New Window', action: () => this.open(m, true) }] },
         m.attachments.length ? { type: 'list', id: 'atts', label: 'Attachments', items: m.attachments.map((a, i) => ({ id: a.name + i, label: a.name, icon: 'paperclip', action: () => this.openAttachment(m, i) })) } : null,
       ] });
     } else {
-      sections.push({ title: 'Message', fields: [{ type: 'note', id: 'none', text: list.length ? 'Select a message to reply, flag, archive or move it. Double-click reads it here; Alt + double-click opens its own window.' : 'Nothing to select here.' }] });
+      sections.push({ title: 'Message', fields: [{ type: 'note', id: 'none', text: list.length ? 'Select a message to reply, flag, archive or move it. Double-click opens it here.' : 'Nothing to select here.' }] });
     }
     // 3 · collapsed: details and settings
     if (m) {
       const c = byEmail(m.from.email);
       sections.push({ title: 'Sender & Recipients', collapsed: true, fields: [
-        { type: 'info', id: 'people', rows: [['From', nameFor(m.from)], ['Address', m.from.email], ['To', m.to.map(nameFor).join(', ') || '—'], ['Cc', m.cc?.map(nameFor).join(', ') || '—'], ['Date', longWhen(m.date)], ['Mailbox', boxName(m.box)], ['File', vfs.pathOf(m.id)]] },
+        { type: 'info', id: 'people', rows: [['From', nameFor(m.from)], ['Address', m.from.email], ['To', m.to.map(nameFor).join(', ') || '—'], ['Cc', m.cc?.map(nameFor).join(', ') || '—']] },
         { type: 'buttons', id: 'pacts', grow: true, buttons: [
           c ? { label: 'Contact', icon: 'user', action: () => this.ctx.open('contacts', { id: c.id }) } : { label: 'Add Contact', icon: 'user-plus', disabled: m.from.email === acc.email, action: () => { const n = addContact({ name: m.from.name || m.from.email, email: m.from.email }); toast(`Added ${n.name} to Contacts`); } },
           { label: 'Message', icon: 'message-circle', disabled: m.from.email === acc.email, action: () => this.messageContact(m.from) },
         ] },
-        { type: 'buttons', id: 'fileacts', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: m.folder }) }] },
+      ] });
+      sections.push({ title: 'Info', collapsed: true, fields: [
+        { type: 'info', id: 'finfo', rows: [['Date', longWhen(m.date)], ['Mailbox', boxName(m.box)], ['File', vfs.pathOf(m.id)]] },
+        { type: 'buttons', id: 'fileacts', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(m.id) }] },
       ] });
     }
     sections.push({ title: 'Account', collapsed: true, fields: [
@@ -512,7 +535,7 @@ class Mail {
       { type: 'toggle', id: 'sim', label: 'Simulate replies', value: acc.simulate, onChange: v => { acc.simulate = v; saveAccount(); } },
       { type: 'buttons', id: 'boxacts', grow: true, buttons: [
         { label: 'New Mailbox…', icon: 'folder-plus', action: () => this.newMailbox() },
-        { label: 'Empty Trash', icon: 'trash', disabled: !inBox('trash').length, action: () => this.emptyTrash() },
+        { label: 'Empty Trash…', icon: 'trash', disabled: !inBox('trash').length, action: () => this.emptyTrash() },
       ] },
     ] });
     return sections;

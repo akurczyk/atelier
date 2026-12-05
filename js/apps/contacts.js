@@ -33,29 +33,25 @@ class Contacts {
   render() {
     const c = this.c;
     this.ctx.setTitle(c ? c.name : 'Contacts');
-    if (!c) { this.root.replaceChildren(h('div', { class: 'note-empty' }, 'No contacts', h('small', null, 'Add one with + in the inspector'))); this.emit(); return; }
+    if (!c) { this.root.replaceChildren(h('div', { class: 'note-empty' }, 'No contacts.', h('small', null, 'Add one with + in the inspector.'))); this.emit(); return; }
     const row = (ic, label, value, href) => (value ? h('div', { class: 'card-row' }, h('span', { class: 'card-ic' }, icon(ic, 16)), h('div', null, h('small', null, label), href ? h('a', { href: '#', onclick: e => { e.preventDefault(); href(); } }, value) : h('span', null, value))) : null);
     const a = age(c.birthday), g = groupOf(c.group);
     this.root.replaceChildren(h('article', { class: 'card' },
       h('div', { class: 'card-top' }, avatar(avatarOf(c.name, c.email), 84),
         h('h1', null, c.name, c.favorite ? h('span', { class: 'card-star', title: 'Favorite' }, icon('star', 16, 2)) : null),
         c.title || c.company ? h('p', null, [c.title, c.company].filter(Boolean).join(' · ')) : null,
-        g ? h('span', { class: 'card-group', style: { '--gc': g.color } }, g.name) : null,
-        h('div', { class: 'card-actions' },
-          this.actBtn('mail', 'Mail', !c.email, () => this.ctx.open('mail', { compose: { to: `${c.name} <${c.email}>` } })),
-          this.actBtn('message-circle', 'Message', false, () => this.ctx.open('messages', { with: c.id })),
-          this.actBtn('phone', 'Call', !c.phone, () => toast(`Calling ${c.name}… (just pretend)`)))),
+        g ? h('span', { class: 'card-group', style: { '--gc': g.color } }, g.name) : null),
       h('div', { class: 'card-rows' },
-        row('mail', 'email', c.email, () => this.ctx.open('mail', { compose: { to: `${c.name} <${c.email}>` } })),
+        row('mail', 'email', c.email, () => this.mail(c)),
         row('phone', 'phone', c.phone),
         row('map-pin', 'address', c.address),
         row('calendar', 'birthday', c.birthday ? new Date(c.birthday).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + (a != null ? ` · ${a} years` : '') : '', () => this.ctx.open('calendar', { date: new Date().getFullYear() + c.birthday.slice(4), view: 'month' })),
         c.note ? h('div', { class: 'card-note' }, c.note) : null)));
     this.emit();
   }
-  actBtn(ic, label, disabled, fn) {
-    return h('button', { class: 'card-act', disabled, onclick: fn }, h('span', null, icon(ic, 18)), label);
-  }
+  mail(c) { if (c?.email) this.ctx.open('mail', { compose: { to: `${c.name} <${c.email}>` } }); }
+  message(c) { if (c) this.ctx.open('messages', { with: c.id }); }
+  call(c) { if (c?.phone) toast(`Calling ${c.name}… (just pretend)`); }
   /** A new contact is a new card: its own window (unless this window shows no card). */
   newContact() {
     const own = !!this.c;
@@ -77,22 +73,35 @@ class Contacts {
   }
 
   getMenu() {
-    return [{ title: 'Contact', items: [
-      { label: 'New Contact', icon: 'plus', shortcut: 'Alt+N', action: () => this.newContact(), pin: true },
-      { label: 'Open in New Window', icon: 'external', disabled: !this.c, action: () => this.ctx.open('contacts', { id: this.id }) },
-      '-',
-      { label: 'Delete Contact…', icon: 'trash', disabled: !this.c, action: () => this.remove() },
-    ] }];
+    const c = this.c;
+    return [
+      { title: 'File', items: [
+        { label: 'New Contact', icon: 'user-plus', shortcut: 'Alt+N', action: () => this.newContact() },
+        { label: 'Open in New Window', icon: 'external', disabled: !c, action: () => this.ctx.open('contacts', { id: this.id }) },
+        '-',
+        { label: 'Show in Files', icon: 'folder', disabled: !c, action: () => this.ctx.reveal(c.id) },
+        '-',
+        { label: 'Delete…', icon: 'trash', disabled: !c, action: () => this.remove() },
+      ] },
+      { title: 'Contact', items: [
+        { label: 'Send Email', icon: 'mail', disabled: !c?.email, action: () => this.mail(c) },
+        { label: 'Send Message', icon: 'message-circle', disabled: !c, action: () => this.message(c) },
+        { label: 'Call', icon: 'phone', disabled: !c?.phone, action: () => this.call(c) },
+        '-',
+        { label: 'Favorite', icon: 'star', checked: !!c?.favorite, disabled: !c, action: () => this.set('favorite', !c.favorite) },
+      ] },
+    ];
   }
   getInspector() {
     const c = this.c, q = this.q.trim().toLowerCase();
     const list = sortedContacts().filter(p => (this.group === 'all' || (this.group === 'fav' ? p.favorite : p.group === this.group)) && (!q || [p.name, p.email, p.company, p.phone].join(' ').toLowerCase().includes(q)));
     const sections = [
-      { title: 'Contacts', action: { icon: 'plus', title: 'New contact (new window)', action: () => this.newContact() }, fields: [
+      { title: 'Contacts', action: { icon: 'plus', title: 'New Contact (Alt+N)', action: () => this.newContact() }, fields: [
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search people', onInput: v => { this.q = v; this.emit(); } },
         { type: 'select', id: 'group', label: 'Show', value: this.group, options: [{ value: 'all', label: 'All Contacts' }, { value: 'fav', label: 'Favorites' }, ...GROUPS.map(g => ({ value: g.id, label: g.name }))], onChange: v => { this.group = v; this.emit(); } },
-        { type: 'list', id: 'people', maxRows: 7, empty: 'Nobody matches',
+        { type: 'list', id: 'people', maxRows: 7, empty: 'Nobody matches.',
           items: list.map(p => ({ id: p.id, label: p.name, sub: p.company || p.email, avatar: avatarOf(p.name, p.email), active: p.id === this.id, action: e => this.show(p.id, e?.altKey) })) },
+        { type: 'note', id: 'althint', text: 'Alt-click opens in a new window.' },
       ] },
     ];
     if (!c) return { scope: 'contacts', sections };
@@ -102,8 +111,9 @@ class Contacts {
       { type: 'text', id: 'phone', label: 'Phone', value: c.phone, onChange: v => this.set('phone', v.trim()) },
       { type: 'toggle', id: 'fav', label: 'Favorite', value: !!c.favorite, onChange: v => this.set('favorite', v) },
       { type: 'buttons', id: 'acts', grow: true, buttons: [
-        { label: 'Mail', icon: 'mail', disabled: !c.email, action: () => this.ctx.open('mail', { compose: { to: `${c.name} <${c.email}>` } }) },
-        { label: 'Message', icon: 'message-circle', action: () => this.ctx.open('messages', { with: c.id }) },
+        { label: 'Mail', icon: 'mail', disabled: !c.email, action: () => this.mail(c) },
+        { label: 'Message', icon: 'message-circle', action: () => this.message(c) },
+        { label: 'Call', icon: 'phone', disabled: !c.phone, action: () => this.call(c) },
       ] },
     ] });
     sections.push({ title: 'More Details', collapsed: true, fields: [
@@ -117,7 +127,7 @@ class Contacts {
     sections.push({ title: 'Manage', collapsed: true, fields: [
       { type: 'info', id: 'file', rows: [['File', vfs.pathOf(c.id)]] },
       { type: 'buttons', id: 'del', grow: true, buttons: [
-        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: vfs.get(c.id)?.parent || 'root' }) },
+        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(c.id) },
         { label: 'Delete…', icon: 'trash', danger: true, action: () => this.remove() },
       ] },
     ] });

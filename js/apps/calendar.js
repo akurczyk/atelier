@@ -329,12 +329,22 @@ class Calendar {
     for (const k of Object.keys(next)) if (next[k] !== e[k]) changed[k] = next[k];
     return Object.keys(changed).length ? updateEvent(e.id, changed) : e;
   }
+  /** Delete an event at once; Undo puts the same file back (same id, folder, name and content). */
   remove(e) {
     if (!e || e.readOnly) return;
+    const n = vfs.get(e.id);
+    const snap = n && { id: n.id, parent: n.parent, name: n.name, kind: n.kind, content: n.content, meta: n.meta ? { ...n.meta } : undefined };
+    const wasExt = e.id === this.extId;
     this.selId = null;
-    if (e.id === this.extId) this.extId = null;
+    if (wasExt) this.extId = null;
     removeEventFile(e.id);
-    toast(`Deleted “${e.title}”`);
+    toast(`Deleted “${e.title || 'New Event'}”`, snap ? { undo: () => {
+      if (vfs.get(snap.id) || vfs.get(snap.parent)?.type !== 'dir') return;
+      vfs.create(snap.parent, snap.name, { id: snap.id, kind: snap.kind, content: snap.content, ...(snap.meta ? { meta: snap.meta } : null) });
+      if (wasExt) this.extId = snap.id;
+      this.selId = snap.id;
+      this.render();
+    } } : undefined);
   }
   duplicate(e) {
     const { id, uid, ...rest } = e;
@@ -351,19 +361,21 @@ class Calendar {
   getMenu() {
     const e = this.sel;
     return [
-      { title: 'Event', items: [
-        { label: 'New Event', icon: 'plus', shortcut: 'Alt+N', action: () => this.newEventNow(), pin: true },
-        { label: 'Duplicate', icon: 'copy', disabled: !e || e.readOnly, action: () => this.duplicate(e) },
-        { label: 'Delete', icon: 'trash', shortcut: 'Mod+Backspace', disabled: !e || e.readOnly, action: () => this.remove(e) },
+      { title: 'File', items: [
+        { label: 'New Event', icon: 'plus', shortcut: 'Alt+N', action: () => this.newEventNow() },
+        { label: 'New Calendar…', icon: 'folder-plus', action: () => this.newCalendar() },
         '-',
-        { label: 'New Calendar…', icon: 'plus', action: () => this.newCalendar() },
+        { label: 'Duplicate', icon: 'copy', disabled: !e || e.readOnly, action: () => this.duplicate(e) },
+        { label: 'Show in Files', icon: 'folder', disabled: !e || !vfs.get(e.id), action: () => this.ctx.reveal(e.id) },
+        '-',
+        { label: 'Delete', icon: 'trash', shortcut: 'Mod+Backspace', disabled: !e || e.readOnly, action: () => this.remove(e) },
       ] },
       { title: 'View', items: [
         { label: 'Day', checked: this.view === 'day', shortcut: 'Alt+1', action: () => this.go(this.date, 'day') },
         { label: 'Week', checked: this.view === 'week', shortcut: 'Alt+2', action: () => this.go(this.date, 'week') },
         { label: 'Month', checked: this.view === 'month', shortcut: 'Alt+3', action: () => this.go(this.date, 'month') },
         '-',
-        { label: 'Today', icon: 'home', action: () => this.today(), pin: true },
+        { label: 'Today', icon: 'calendar', action: () => this.today() },
         { label: 'Previous', icon: 'chevron-left', action: () => this.step(-1) },
         { label: 'Next', icon: 'chevron-right', action: () => this.step(1) },
       ] },
@@ -376,12 +388,10 @@ class Calendar {
     const marks = [...new Set(near.flatMap(x => (x.allDay ? Array.from({ length: Math.round((dayOf(x.end) - dayOf(x.start)) / DAY) + 1 }, (_, i) => isoDate(addDays(dayOf(x.start), i))) : [x.start.slice(0, 10)])))];
     const sections = [
       // 1 · always open: moving around in time
-      { title: 'Navigate', fields: [
+      { title: 'Navigate', action: { icon: 'plus', title: 'New Event (Alt+N)', action: () => this.newEventNow() }, fields: [
         { type: 'calendar', id: 'month', value: isoDate(this.date), marks, weekStart: st.weekStart, range: this.view === 'week' ? this.days().map(isoDate) : null, onChange: v => this.go(dayOf(v)) },
         { type: 'buttons', id: 'step', grow: true, buttons: [
-          { icon: 'chevron-left', title: 'Previous (←)', action: () => this.step(-1) },
-          { label: 'Today', action: () => this.today() },
-          { icon: 'chevron-right', title: 'Next (→)', action: () => this.step(1) },
+          { label: 'Today', icon: 'calendar', title: 'Go to today (T) · ← and → step', action: () => this.today() },
         ] },
         { type: 'segmented', id: 'view', value: this.view, options: [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }], onChange: v => this.go(this.date, v) },
       ] },
@@ -409,8 +419,13 @@ class Calendar {
         { type: 'buttons', id: 'eacts', grow: true, buttons: [
           { label: 'Duplicate', icon: 'copy', title: 'Duplicate to the next day', action: () => this.duplicate(e) },
           { icon: 'mail', title: 'Invite by email', action: () => this.ctx.open('mail', { compose: { subject: 'Invitation: ' + e.title, body: `\n\nYou are invited to “${e.title}”\n${dayOf(e.start).toLocaleDateString(undefined, { dateStyle: 'full' })}${e.allDay ? '' : ', ' + fmtTime(s) + ' – ' + fmtTime(en)}${e.location ? '\n' + e.location : ''}\n` } }) },
-          { icon: 'trash', title: 'Delete event', danger: true, action: () => this.remove(e) },
+          { icon: 'trash', title: 'Delete', danger: true, action: () => this.remove(e) },
         ] },
+      ] });
+      const file = vfs.get(e.id);
+      if (file) sections.push({ title: 'Info', collapsed: true, fields: [
+        { type: 'info', id: 'finfo', rows: [['Calendar', e.cal ? calOf(e.cal).name : 'Not in a calendar'], ['File', vfs.pathOf(e.id)]] },
+        { type: 'buttons', id: 'fileacts', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(e.id) }] },
       ] });
     } else {
       const today = this.visible(this.date).filter(x => onDay(x, this.date)).sort((a, b) => (b.allDay - a.allDay) || a.start.localeCompare(b.start));
@@ -418,12 +433,11 @@ class Calendar {
         { type: 'note', id: 'daylabel', text: this.date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) },
         { type: 'list', id: 'dayevs', empty: 'Nothing planned. Drag in the calendar to add an event.',
           items: today.map(x => ({ id: x.id, label: x.title, sub: x.allDay ? 'All day' : `${fmtTime(mins(x.start))} – ${fmtTime(mins(x.end))}${x.location ? ' · ' + x.location : ''}`, color: calOf(x.cal).color, action: () => this.select(x.id) })) },
-        { type: 'buttons', id: 'new', grow: true, buttons: [{ label: 'New Event', icon: 'plus', action: () => this.newEventNow() }] },
       ] });
       const now = Date.now();
       const up = this.visible(this.date).filter(x => parseLocal(x.end || x.start).getTime() + (x.allDay ? DAY : 0) > now).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 6);
       sections.push({ title: 'Upcoming', fields: [{
-        type: 'list', id: 'up', empty: 'Nothing coming up',
+        type: 'list', id: 'up', empty: 'Nothing coming up.',
         items: up.map(x => ({ id: x.id, label: x.title, sub: dayOf(x.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + (x.allDay ? '' : ' · ' + fmtTime(mins(x.start))), color: calOf(x.cal).color, action: () => { this.date = dayOf(x.start); this.selId = x.id; this.render(); } })),
       }] });
     }
@@ -431,7 +445,7 @@ class Calendar {
     sections.push({ title: 'Calendars', collapsed: true, fields: [
       { type: 'list', id: 'cals', items: calendars().map(c => ({ id: c.id, label: c.name, sub: c.visible ? 'Shown' : 'Hidden', color: c.color, active: c.visible, action: e2 => (e2?.altKey && !c.virtual ? this.ctx.open('files', { id: c.id }) : setCalendar(c.id, { visible: !c.visible })) })) },
       e && !e.readOnly && e.cal ? { type: 'color', id: 'calcolor', label: `Color of “${calOf(e.cal).name}”`, value: calOf(e.cal).color, onChange: v => { if (v) setCalendar(e.cal, { color: v }); } } : null,
-      { type: 'buttons', id: 'newcal', grow: true, buttons: [{ label: 'New Calendar…', icon: 'plus', action: () => this.newCalendar() }, { icon: 'folder', title: 'Show calendars in Files', action: () => this.ctx.open('files', { id: vfs.get(FOLDER) ? FOLDER : 'root' }) }] },
+      { type: 'buttons', id: 'newcal', grow: true, buttons: [{ label: 'New Calendar…', icon: 'plus', action: () => this.newCalendar() }, { icon: 'folder', title: 'Show in Files', action: () => { const c = e && !e.readOnly && e.cal && vfs.get(e.cal) ? e.cal : FOLDER; if (vfs.get(c)) this.ctx.reveal(c); else this.ctx.open('files', { id: 'root' }); } }] },
     ] });
     sections.push({ title: 'View Options', collapsed: true, fields: [
       { type: 'segmented', id: 'ws', label: 'Week starts on', value: st.weekStart, options: [{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], onChange: v => { st.weekStart = v; commit(); } },
