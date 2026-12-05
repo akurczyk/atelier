@@ -68,9 +68,12 @@ const GLYPHS = {
   },
   viewer: {
     color: '#8b58e8',
-    glyph: c => `<rect x="6.5" y="8" width="19" height="16" rx="2.6" fill="${W}"/>`
-      + `<path d="M8.6 22l5.1-6.2a.9.9 0 0 1 1.4 0l3.1 3.8 1.8-2.1a.9.9 0 0 1 1.4 0l2.3 2.9V22z" fill="${c}"/>`
-      + `<circle cx="19.6" cy="12.6" r="1.9" fill="${c}" opacity=".55"/>`,
+    // Preview: a page with a folded corner, a picture laid on top of it
+    glyph: c => `<path d="M13.4 5.6h7.4l4.9 4.9v10.6a1.9 1.9 0 0 1-1.9 1.9H13.4a1.9 1.9 0 0 1-1.9-1.9V7.5a1.9 1.9 0 0 1 1.9-1.9z" fill="${W}" opacity=".62"/>`
+      + `<path d="M20.8 5.6v3.6a1.3 1.3 0 0 0 1.3 1.3h3.6z" fill="${W}"/>`
+      + `<rect x="6" y="12.2" width="14.6" height="13.4" rx="2.3" fill="${W}"/>`
+      + `<path d="M7.9 23.7l3.9-4.7a.8.8 0 0 1 1.2 0l2.3 2.8 1.3-1.5a.8.8 0 0 1 1.2 0l1.9 2.4v1z" fill="${c}"/>`
+      + `<circle cx="16.4" cy="15.9" r="1.5" fill="${c}" opacity=".55"/>`,
   },
   terminal: {
     color: '#323844',
@@ -131,12 +134,19 @@ const GLYPHS = {
       + `<path d="M14.1 11.3v6a.7.7 0 0 0 1.05.6l4.9-3a.7.7 0 0 0 0-1.2l-4.9-3a.7.7 0 0 0-1.05.6z" fill="${c}"/>`
       + `<rect x="6.5" y="23.4" width="19" height="1.7" rx=".85" fill="${W}" opacity=".5"/><rect x="6.5" y="23.4" width="8.6" height="1.7" rx=".85" fill="${W}"/>`,
   },
+  store: {
+    color: '#6d4de6',
+    // a shopping bag with a sparkle knocked out of its front
+    glyph: c => `<path d="M12.4 11.6V10a3.6 3.6 0 0 1 7.2 0v1.6" fill="none" stroke="${W}" stroke-width="1.9" stroke-linecap="round"/>`
+      + `<path d="M8.9 11.2h14.2a1 1 0 0 1 1 .92l.9 11.3a2 2 0 0 1-2 2.18H9a2 2 0 0 1-2-2.18l.9-11.3a1 1 0 0 1 1-.92z" fill="${W}"/>`
+      + `<path d="M16 14.3q.5 3.3 3.7 3.8q-3.2.5-3.7 3.8q-.5-3.3-3.7-3.8q3.2-.5 3.7-3.8z" fill="${c}"/>`,
+  },
 };
 // Close variants of the same idea pick the designed icon.
 const ALIAS = { finder: 'files', web: 'browser', text: 'editor', textedit: 'editor', image: 'viewer', photos: 'viewer', preview: 'viewer',
   shell: 'terminal', console: 'terminal', prefs: 'settings', preferences: 'settings', calc: 'calculator', email: 'mail',
   chat: 'messages', im: 'messages', messenger: 'messages', agenda: 'calendar', note: 'notes', people: 'contacts', addressbook: 'contacts',
-  player: 'music', audio: 'music', itunes: 'music', companion: 'assistant', ai: 'assistant' };
+  player: 'music', audio: 'music', itunes: 'music', companion: 'assistant', ai: 'assistant', appstore: 'store', shop: 'store' };
 
 // --- colour helpers (plain hex so the SVG also works as a standalone data: URL) ---
 const hex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');

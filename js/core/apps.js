@@ -22,10 +22,11 @@ import contacts from '../apps/contacts.js';
 import music from '../apps/music.js';
 import assistant from '../apps/assistant.js';
 import video from '../apps/video.js';
+import store from '../apps/store.js';
 
-export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator };
+export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator, store };
 /** Curated order of the Launcher grid; apps not listed follow A–Z. */
-export const launcherOrder = ['files', 'browser', 'editor', 'mail', 'messages', 'calendar', 'notes', 'music', 'draw', 'viewer', 'contacts', 'terminal', 'calculator', 'settings'];
+export const launcherOrder = ['files', 'browser', 'editor', 'mail', 'messages', 'calendar', 'notes', 'music', 'draw', 'viewer', 'contacts', 'terminal', 'calculator', 'settings', 'store'];
 
 export function appForNode(node) {
   if (!node) return 'files';

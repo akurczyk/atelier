@@ -35,7 +35,7 @@ class Editor {
     const n = params.id ? vfs.get(params.id) : null;
     if (n) {
       this.fileId = n.id;
-      this.plain = n.kind === 'text';
+      this.plain = n.kind !== 'doc';
       html = this.plain ? textToHtml(n.content) : n.content;
     } else if (params.text) html = textToHtml(params.text);
     this.page = h('div', { class: 'editor-page' + (this.plain ? ' plain' : ''), contentEditable: 'true', spellcheck: true, html: html || '<p><br></p>', 'aria-label': 'Document' });
@@ -128,7 +128,7 @@ class Editor {
   loadFile(n) {
     if (this.edited) this.save();
     this.fileId = n.id;
-    this.plain = n.kind === 'text';
+    this.plain = n.kind !== 'doc';
     this.page.classList.toggle('plain', this.plain);
     this.scroll.classList.toggle('plain', this.plain);
     this.page.innerHTML = (this.plain ? textToHtml(n.content) : n.content) || '<p><br></p>';
