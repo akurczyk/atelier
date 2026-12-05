@@ -1,10 +1,10 @@
 // Launcher (bottom-left hot corner): search apps, windows, files, settings, calculator.
-// Empty query → a grid of all apps (curated order first, then A–Z); typing → sectioned result list.
+// Empty query → a grid of all apps (A–Z by name); typing → sectioned result list.
 // In "drop mode" (opened while dragging) it delivers the object to a window instead (list only).
 import { h, toast } from './util.js';
 import { icon } from './icons.js';
 import { wm } from './wm.js';
-import { apps, launcherOrder } from './apps.js';
+import { apps } from './apps.js';
 import { appIcon } from './appicons.js';
 import { vfs, KIND_LABEL } from './vfs.js';
 import { settings } from './settings.js';
@@ -170,10 +170,7 @@ function orderSections(list) {
 }
 
 function gridApps() {
-  const all = Object.values(apps);
-  const first = launcherOrder.map(id => apps[id]).filter(Boolean);
-  const rest = all.filter(a => !first.includes(a)).sort((a, b) => a.name.localeCompare(b.name));
-  return [...first, ...rest];
+  return Object.values(apps).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function render() {

@@ -8,10 +8,12 @@ Exceptions and third-party material:
 
 ## Desktop picture (`assets/tiger.jpg`, `assets/tiger-thumb.jpg`)
 
-The default desktop picture is a modified version of a wallpaper that shipped with Apple's
-Mac OS X. It is **not** covered by the GPL and is included for the time being only as a
-placeholder. Replace it (Settings → Wallpaper offers several generated alternatives) before
-redistributing Atelier in any form where that matters.
+The default desktop picture is a modified version of the "macOS Tiger" wallpaper by
+Basic Apple Guy (https://www.basicappleguy.com/basicappleblog/macos-tiger), itself a remix of
+the default desktop picture of Apple's Mac OS X 10.4 Tiger. Its author publishes no licence for
+it. It is **not** covered by the GPL and is included for the time being only as a placeholder:
+replace it (Settings → Wallpaper offers several generated alternatives), or obtain the author's
+permission, before redistributing Atelier.
 
 ## Line icons (`js/core/icons.js`, `js/core/inspector.js`)
 

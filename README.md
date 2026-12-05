@@ -54,7 +54,7 @@ in `localStorage`; window layout does not. Settings → Storage → *Reset Every
 | **Clock** (bottom-left, under the panel) | The Atelier mark (a document sheet with a person, as in the favicon) and the date & time — white, with a thin dark outline when the wallpaper/window behind it is light |
 | **Dock** (right edge, vertically centred) | Launcher and All Windows buttons │ pinned apps │ running apps that aren't pinned │ minimized windows (see below) |
 | **Hot corners** | Push the pointer into the bottom-left corner → **Launcher**; bottom-right → **All Windows** (delay in Settings → Hot Corners) |
-| **Launcher** | Empty query: a grid of every app (curated order, then A–Z; arrow keys move). Typing: apps, windows, files, settings, web (Wikipedia search or URL) and a calculator (`12*(3+4)`) |
+| **Launcher** | Empty query: a grid of every app (A–Z by name; arrow keys move). Typing: apps, windows, files, settings, web (Wikipedia search or URL) and a calculator (`12*(3+4)`) |
 | **All Windows** | The real windows zoom out into a grid. Filter by window color (circles) and by app (icons), any combination — nothing selected shows everything. Click a window to go there; `Esc` or the background closes |
 
 **Dragging objects** (files, pictures, links, text): drop on a window or a folder, or push into a
