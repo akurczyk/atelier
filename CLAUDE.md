@@ -55,8 +55,7 @@ simplified and all their data is fake. See README.md for the user-facing tour.
    - UI icons are clean line icons.
    - All colours, radii, gaps and timings are CSS variables in `css/tokens.css`. Respect
      `prefers-reduced-motion`.
-8. The **clock and logo** (a user on a document) sit on the wallpaper at the bottom-left, above
-   windows. They get a thin dark outline when what's behind them is light (`js/core/clock.js`).
+8. No clock or menu-bar extras: Atelier runs in a browser tab, and the host shows the time.
 9. **Everything is a document** (the Xerox Star idea). Personal data live as ordinary files in
    the virtual file system, readable as text: contacts `Home/Contacts/*.vcf`, events
    `Home/Calendar/<calendar>/*.ics`, mail `Home/Mail/<mailbox>/*.eml`, conversations
@@ -75,7 +74,7 @@ simplified and all their data is fake. See README.md for the user-facing tour.
   - `dock.js` + `pins.js`: the Dock and its pin list.
   - `launcher.js`: grid, search list, drop mode.
   - `overview.js`: All Windows, with color and app filters.
-  - `hotcorners.js`, `clock.js`.
+  - `hotcorners.js`.
   - `vfs.js` + `samples.js`: virtual file system.
   - `dnd.js` + `payload.js`: drag payloads `file`, `link`, `text` and `app`.
   - `sheet.js`: dialogs that slide down from the title bar.

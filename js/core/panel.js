@@ -8,7 +8,6 @@ import { wm, WINDOW_COLORS } from './wm.js';
 import { settings } from './settings.js';
 import { wallpapers, wallpaperThumb } from './wallpapers.js';
 import { renderForm } from './inspector.js';
-import { initClock } from './clock.js';
 import { showMenu, closePopover, isPopoverOpen } from './popover.js';
 
 let root, badge, titleEl, subEl, menubar, quick, insp;
@@ -23,8 +22,6 @@ export const panel = {
     menubar = h('nav', { class: 'menubar', 'aria-label': 'Commands' });
     quick = h('div', { class: 'quick' });
     insp = h('div', { class: 'inspector', 'aria-label': 'Inspector' });
-    // the clock (with the Atelier mark) sits under the panel, above windows, not inside the panel
-    initClock(document.getElementById('screen'));
     root.append(
       h('div', { class: 'panel-head' }, badge, h('div', { class: 'panel-titles' }, titleEl, subEl)),
       menubar, quick,
@@ -70,7 +67,7 @@ function desktopMenu() {
   };
 }
 
-// The Atelier mark (as in the clock and favicon), in the badge's accent colour, for the Desktop state.
+// The Atelier mark (as in the favicon), in the badge's accent colour, for the Desktop state.
 function atelierMark() {
   const s = new DOMParser().parseFromString(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">' +

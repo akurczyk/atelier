@@ -7,17 +7,16 @@ const ridges = svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 10
 
 const waves = svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="1000" fill="#dff1f4"/>${Array.from({ length: 14 }, (_, i) => `<path d="M0 ${120 + i * 70}C200 ${80 + i * 70} 400 ${160 + i * 70} 800 ${120 + i * 70}S1400 ${80 + i * 70} 1600 ${120 + i * 70}" fill="none" stroke="hsl(${185 + i * 3} 60% ${70 - i * 2.4}%)" stroke-width="22" stroke-linecap="round" opacity=".75"/>`).join('')}</svg>`);
 
-// `light`: a hint for legibility of white text on it (the clock falls back to it if it can't sample the picture).
 export const wallpapers = {
-  tiger: { light: false, name: 'Tiger', css: 'url("assets/tiger.jpg") center / cover no-repeat, #3f7fdc', thumb: 'url("assets/tiger-thumb.jpg") center / cover' },
-  aurora: { light: true, name: 'Aurora', css: 'radial-gradient(at 18% 22%, #a9c7ff 0, transparent 52%), radial-gradient(at 82% 12%, #ffc9e4 0, transparent 46%), radial-gradient(at 72% 82%, #b8f0e0 0, transparent 52%), radial-gradient(at 8% 92%, #ffe2b2 0, transparent 50%), #e3e8f6' },
-  dusk: { light: false, name: 'Dusk', css: 'radial-gradient(at 80% 0%, #ff9f7a 0, transparent 55%), radial-gradient(at 10% 100%, #5b3fa8 0, transparent 60%), linear-gradient(160deg, #2a2156 0%, #7c3a77 55%, #f08a5d 100%)' },
-  ocean: { light: false, name: 'Ocean', css: 'radial-gradient(at 30% 20%, #7fd6ff 0, transparent 50%), radial-gradient(at 80% 90%, #2944a8 0, transparent 60%), linear-gradient(135deg, #1b6fb0, #0e2a63)' },
-  meadow: { light: true, name: 'Meadow', css: 'radial-gradient(at 20% 80%, #c6e6a3 0, transparent 55%), radial-gradient(at 85% 20%, #fff2b8 0, transparent 45%), linear-gradient(150deg, #e9f5d9, #b5d99c)' },
-  graphite: { light: false, name: 'Graphite', css: 'radial-gradient(at 75% 15%, #4a4f5c 0, transparent 50%), radial-gradient(at 15% 85%, #2b2f3a 0, transparent 60%), linear-gradient(160deg, #23262e, #111216)' },
-  dunes: { light: true, name: 'Dunes', css: dunes },
-  ridges: { light: false, name: 'Ridges', css: ridges },
-  waves: { light: true, name: 'Waves', css: waves },
+  tiger: { name: 'Tiger', css: 'url("assets/tiger.jpg") center / cover no-repeat, #3f7fdc', thumb: 'url("assets/tiger-thumb.jpg") center / cover' },
+  aurora: { name: 'Aurora', css: 'radial-gradient(at 18% 22%, #a9c7ff 0, transparent 52%), radial-gradient(at 82% 12%, #ffc9e4 0, transparent 46%), radial-gradient(at 72% 82%, #b8f0e0 0, transparent 52%), radial-gradient(at 8% 92%, #ffe2b2 0, transparent 50%), #e3e8f6' },
+  dusk: { name: 'Dusk', css: 'radial-gradient(at 80% 0%, #ff9f7a 0, transparent 55%), radial-gradient(at 10% 100%, #5b3fa8 0, transparent 60%), linear-gradient(160deg, #2a2156 0%, #7c3a77 55%, #f08a5d 100%)' },
+  ocean: { name: 'Ocean', css: 'radial-gradient(at 30% 20%, #7fd6ff 0, transparent 50%), radial-gradient(at 80% 90%, #2944a8 0, transparent 60%), linear-gradient(135deg, #1b6fb0, #0e2a63)' },
+  meadow: { name: 'Meadow', css: 'radial-gradient(at 20% 80%, #c6e6a3 0, transparent 55%), radial-gradient(at 85% 20%, #fff2b8 0, transparent 45%), linear-gradient(150deg, #e9f5d9, #b5d99c)' },
+  graphite: { name: 'Graphite', css: 'radial-gradient(at 75% 15%, #4a4f5c 0, transparent 50%), radial-gradient(at 15% 85%, #2b2f3a 0, transparent 60%), linear-gradient(160deg, #23262e, #111216)' },
+  dunes: { name: 'Dunes', css: dunes },
+  ridges: { name: 'Ridges', css: ridges },
+  waves: { name: 'Waves', css: waves },
   solid: { name: 'Color', css: null },
 };
 

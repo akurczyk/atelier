@@ -51,7 +51,6 @@ in `localStorage`; window layout does not. Settings → Storage → *Reset Every
 | Where | What |
 |---|---|
 | **Left panel** (top-left, as tall as its content) | The active window's app icon, title, app name and **window color chip**; the app's commands (a menu bar: the app's menus + **Window**), quick-action buttons, then the inspector. Click the desktop for the Desktop inspector (Open Windows, Desktop Picture, Getting Around) |
-| **Clock** (bottom-left, under the panel) | The Atelier mark (a document sheet with a person, as in the favicon) and the date & time — white, with a thin dark outline when the wallpaper/window behind it is light |
 | **Dock** (right edge, vertically centred) | Launcher and All Windows buttons │ pinned apps │ running apps that aren't pinned │ minimized windows (see below) |
 | **Hot corners** | Push the pointer into the bottom-left corner → **Launcher**; bottom-right → **All Windows** (delay in Settings → Hot Corners) |
 | **Launcher** | Empty query: a grid of every app (A–Z by name; arrow keys move). Typing: apps, windows, files, settings, web (Wikipedia search or URL) and a calculator (`12*(3+4)`) |
