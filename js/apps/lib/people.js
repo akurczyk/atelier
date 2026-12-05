@@ -5,7 +5,7 @@
 // fictional and all addresses use reserved example domains.
 import { vfs } from '../../core/vfs.js';
 import { bus } from '../../core/bus.js';
-import { load } from '../../core/storage.js';
+import { load, save } from '../../core/storage.js';
 import { parseVCard, toVCard } from './vcard.js';
 
 export const ME = { id: 'me', name: 'Alex Morgan', email: 'alex@atelier.example' };
@@ -22,6 +22,8 @@ const SEED = [
   { id: 'c-lena', name: 'Lena Novak', email: 'lena@novak.example', phone: '+420 601 555 321', company: '', title: '', birthday: '1993-12-05', address: 'Praha 2', note: 'Book club organiser.', favorite: false, group: 'friends' },
   { id: 'c-theo', name: 'Theo Martin', email: 'theo@atelier.example', phone: '+33 6 55 50 12 34', company: 'Atelier', title: 'Product Manager', birthday: '1985-06-21', address: '', note: '', favorite: false, group: 'work' },
   { id: 'c-ines', name: 'Inês Costa', email: 'ines@costa.example', phone: '+351 93 555 0101', company: '', title: '', birthday: '1960-02-11', address: '', note: 'Mum.', favorite: true, group: 'family' },
+  // a duplicate card (imported from a conference badge scan) for Merge Duplicates to find
+  { id: 'c-maya2', name: 'Maya L.', email: 'Maya@northlight.example', phone: '', company: 'Northlight', title: '', birthday: '', address: '', note: 'Met at the Interfaces conference.', favorite: false, group: '' },
 ];
 
 export const GROUPS = [
@@ -42,8 +44,46 @@ vfs.registerFolder({
   fill(dir, add) {
     const old = load('contacts', null)?.list;
     for (const c of (Array.isArray(old) && old.length ? old : SEED)) add(dir, fileName(c.name), { id: c.id, content: toText(c) });
+    const g = add(dir, 'Groups', { type: 'dir', id: GROUPS_DIR });
+    for (const [name, query] of SMART_SEED) add(g.id, name, { type: 'dir', meta: { query, scope: FOLDER } });
   },
 });
+
+// ---------------------------------------------------------------------------- smart groups
+// A smart group is a smart folder over contact properties in Home/Contacts/Groups, e.g.
+// `kind:contact company:Atelier`. `nextbirthday` (the next birthday as a date) makes
+// "birthdays coming up" a query: `nextbirthday:month`.
+export const GROUPS_DIR = 'contacts-groups';
+const SMART_SEED = [['Favourites', 'kind:contact is:favorite'], ['Atelier Colleagues', 'kind:contact company:Atelier'], ['Upcoming Birthdays', 'kind:contact nextbirthday:month']];
+const pad2 = n => String(n).padStart(2, '0');
+function nextBirthday(b) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(b || '')) return undefined;
+  const now = new Date(), t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let d = new Date(t.getFullYear(), +b.slice(5, 7) - 1, +b.slice(8, 10));
+  if (d < t) d = new Date(t.getFullYear() + 1, +b.slice(5, 7) - 1, +b.slice(8, 10));
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+vfs.registerExtractor('contact', n => ({ nextbirthday: nextBirthday(parseVCard(n.content).birthday) }));
+vfs.describeProp('nextbirthday', { label: 'Next birthday', type: 'date' });
+/** The smart groups (smart folders in Home/Contacts/Groups): [{ id, name, query }]. */
+export function smartGroups() {
+  if (!vfs.get(GROUPS_DIR)) return [];
+  return vfs.sorted(GROUPS_DIR).filter(n => vfs.isSmart(n)).map(n => ({ id: n.id, name: n.name, query: n.meta.query }));
+}
+/** Does contact `id` belong to smart group `g`? */
+export const inSmartGroup = (g, id) => { try { return vfs.matches(id, g.query); } catch { return false; } };
+/** Seed Home/Contacts/Groups once on file systems made before smart groups existed. */
+export function ensureGroups() {
+  if (vfs.get(GROUPS_DIR)) { if (!load('contacts-groups-seeded', false)) save('contacts-groups-seeded', true); return; }
+  if (load('contacts-groups-seeded', false) || !folder()) return;
+  save('contacts-groups-seeded', true);
+  const g = vfs.create(FOLDER, 'Groups', { type: 'dir', id: GROUPS_DIR });
+  for (const [name, query] of SMART_SEED) vfs.createSmartFolder(g.id, name, query, { scope: FOLDER });
+}
+export function createSmartGroup(name, query) {
+  if (!vfs.get(GROUPS_DIR)) vfs.create(ensureDir(), 'Groups', { type: 'dir', id: GROUPS_DIR });
+  return vfs.createSmartFolder(GROUPS_DIR, name, query, { scope: FOLDER });
+}
 
 // ---------------------------------------------------------------------------- reading
 const parsed = new Map(); // node id → { content, contact }
@@ -150,6 +190,62 @@ export function updateContact(id, patch) {
   vfs.update(id, up);
 }
 export function removeContact(id) { if (vfs.get(id)) vfs.remove(id); }
+
+/** Move a card to Home/Trash, remembering where it was (Files can put it back). → bool */
+export function trashContact(id) {
+  const n = vfs.get(id);
+  if (!n) return false;
+  const trash = vfs.get('trash') || vfs.ensureFolder('trash');
+  if (!trash || trash.type !== 'dir') { vfs.remove(id); return true; }
+  const before = n.meta;
+  n.meta = { ...(n.meta || {}), trashedFrom: n.parent, trashedName: n.name, trashedAt: Date.now() };
+  if (vfs.move(id, trash.id)) return true;
+  n.meta = before;
+  return false;
+}
+
+// ---------------------------------------------------------------------------- duplicates
+const normName = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+const digits = s => String(s || '').replace(/\D/g, '').replace(/^00/, '');
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return d[b.length];
+}
+/** Why two cards look like the same person ('' if they don't). */
+function sameWhy(a, b) {
+  if (a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()) return 'same email';
+  if (digits(a.phone).length >= 7 && digits(a.phone) === digits(b.phone)) return 'same phone';
+  const x = normName(a.name), y = normName(b.name);
+  if (x && y && (x === y || (x.length > 5 && lev(x, y) <= 2))) return 'similar name';
+  return '';
+}
+/** Pairs of cards that are probably the same person: [{ a, b, why }] (a = the fuller card). */
+export function findDuplicates() {
+  const all = sortedContacts(), out = [], used = new Set();
+  const score = c => ['email', 'phone', 'company', 'title', 'birthday', 'address', 'note'].filter(k => c[k]).length;
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const why = sameWhy(all[i], all[j]);
+    if (!why || used.has(all[i].id) || used.has(all[j].id)) continue;
+    const [a, b] = score(all[j]) > score(all[i]) ? [all[j], all[i]] : [all[i], all[j]];
+    out.push({ a, b, why });
+    used.add(a.id); used.add(b.id);
+  }
+  return out;
+}
+/** The card that merging b into a would give (a's values win; notes are joined). */
+export function mergedCard(a, b) {
+  const m = { ...a };
+  for (const k of ['email', 'phone', 'company', 'title', 'birthday', 'address', 'group']) if (!m[k] && b[k]) m[k] = b[k];
+  if (b.note && !String(a.note || '').includes(b.note)) m.note = [a.note, b.note].filter(Boolean).join('\n');
+  m.favorite = !!(a.favorite || b.favorite);
+  const extra = [...(a.extra || [])];
+  for (const l of b.extra || []) if (!extra.includes(l)) extra.push(l);
+  if (b.email && a.email && b.email.toLowerCase() !== a.email.toLowerCase()) extra.push(`EMAIL;TYPE=INTERNET:${b.email}`);
+  m.extra = extra;
+  return m;
+}
 
 /** Parse "Name <a@b>, c@d" into [{name, email}] */
 export function parseAddresses(s) {
