@@ -18,6 +18,7 @@ Terminal, drag, rename and delete:
 | `Home/Calendar/<calendar>` | one iCalendar event (`.ics`) per event; a calendar is a folder |
 | `Home/Mail/<mailbox>` | one message (`.eml`) per mail; a mailbox is a folder |
 | `Home/Messages` | one transcript (`.chat`) per conversation |
+| `Home/Companion` | one transcript (`.companion`) per Companion chat |
 | `Home/Bookmarks` | the Browser's bookmarks as `.url` links |
 | `Home/Stationery` | templates; *New* in Files tears off a copy |
 
@@ -97,7 +98,7 @@ flat white glyph, used in the Dock, Launcher, panel, title bars and filters.
 
 **Files** — the window shows the folder (icons or list). Inspector: **Location** (path, enclosing
 folder, view, search names & contents incl. subfolders), **Selection** (preview, name, Open, Delete);
-collapsed Info, Tags, New (from templates: letter, meeting notes, to-do…), Sort. `F2` renames in place.
+collapsed Info, Tags, Stationery (templates from Home/Stationery; + in Location makes a blank document), Sort. `F2` renames in place.
 
 **Text Editor** — a page of paper (or full-bleed text for `.txt`). Inspector: Paragraph Style, Font
 (family, size, B/I/U/S, color), Alignment & Lists; collapsed Spacing, Outline (jump to headings),
@@ -220,8 +221,9 @@ have none (Dock or hot corners).
 | | `Alt+R`, `Alt+Shift+R`, `Alt+Shift+F`, `Mod+⌫` | Reply, reply all, forward, delete |
 | Calendar | `Alt+1/2/3`, `←` `→`, `T`, `Delete` | Day/week/month, previous/next, today, delete event |
 | Music | `Alt+P` or `Space`, `Alt+.`/`Alt+,`, `Alt+L` | Play/pause, next/previous, like |
-| | `Alt+[`/`]`, `Alt+↑/↓` | Back/forward, volume |
-| Watch | `Alt+←/→`; on a video `Space`/`K`, `J`/`L`, `←`/`→`, `M`, `C` | Back/forward; play, ±10 s, ±5 s, mute, captions |
+| | `Mod+[`/`]`, `Alt+↑/↓` | Back/forward, volume |
+| App Store | `Mod+[`/`]` | Back/forward |
+| Watch | `Mod+[`/`]`; on a video `Space`/`K`, `J`/`L`, `←`/`→`, `M`, `C` | Back/forward; play, ±10 s, ±5 s, mute, captions |
 | Messages, Companion | `Enter`, `Esc` | Send, back to all conversations / stop answering |
 
 ## App API
