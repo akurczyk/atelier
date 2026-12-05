@@ -1,1 +1,35 @@
-/* Maps */
+/* Maps — a generated map with places as pins */
+.maps { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; background: #a8cfee; }
+.maps[data-style="night"] { background: #11283a; }
+.maps[data-style="mono"] { background: #d9dde2; }
+.maps.panning { cursor: grabbing; }
+.maps.placing { cursor: crosshair; }
+.mp-canvas { position: absolute; inset: 0; display: block; }
+.mp-pins { position: absolute; inset: 0; pointer-events: none; }
+.mp-pin { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
+.mp-head { position: absolute; left: -15px; top: -38px; width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); background: var(--pc);
+  box-shadow: 0 0 0 2px #fff, 0 4px 10px rgb(0 0 0 / .28); display: grid; place-items: center; color: #fff; pointer-events: auto; cursor: pointer;
+  transition: transform var(--dur) var(--ease-out), box-shadow var(--dur); }
+.mp-head > svg { transform: rotate(45deg); }
+.mp-pin::after { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 4px; border-radius: 50%; background: rgb(0 0 0 / .25); filter: blur(1px); }
+.mp-pin:hover .mp-head { transform: rotate(-45deg) scale(1.08); }
+.mp-pin.sel { z-index: 2; }
+.mp-pin.sel .mp-head { transform: rotate(-45deg) scale(1.22); box-shadow: 0 0 0 2.5px #fff, 0 0 0 6px color-mix(in srgb, var(--pc) 40%, transparent), 0 6px 16px rgb(0 0 0 / .3); }
+.mp-label { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 600 var(--fs-2xs)/1.2 var(--font); color: #2b2a30; padding: 2px 6px;
+  border-radius: 6px; background: rgb(255 255 255 / .85); box-shadow: 0 1px 3px rgb(0 0 0 / .15); opacity: 0; transition: opacity var(--dur); pointer-events: none; }
+.maps[data-style="night"] .mp-label { background: rgb(30 33 38 / .9); color: #e6e8eb; }
+.maps.labels .mp-label, .mp-pin.sel .mp-label, .mp-pin:hover .mp-label { opacity: 1; }
+.mp-sat { position: absolute; left: calc(var(--sx) - 11px); top: calc(var(--sy) - 11px); width: 22px; height: 22px; padding: 0; border: 2px solid #fff; border-radius: 50%; overflow: hidden;
+  background: var(--bg-elevated); color: var(--fg-2); display: grid; place-items: center; box-shadow: 0 2px 6px rgb(0 0 0 / .25); pointer-events: auto; cursor: pointer;
+  opacity: 0; transform: scale(.6); transition: opacity var(--dur), transform var(--dur) var(--ease-out); }
+.mp-sat.event { background: #3b82f6; color: #fff; }
+.mp-sat img { width: 100%; height: 100%; object-fit: cover; }
+.maps.labels .mp-sat, .mp-pin.sel .mp-sat { opacity: 1; transform: none; }
+.maps.far .mp-sat { display: none; }
+.maps.far .mp-head { left: -9px; top: -22px; width: 18px; height: 18px; }
+.maps.far .mp-head > svg { width: 10px; height: 10px; }
+.mp-hint { position: absolute; left: 50%; top: 14px; transform: translate(-50%, -8px); display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px;
+  background: var(--material); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); color: var(--fg);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur), transform var(--dur) var(--ease-out); }
+.maps.placing .mp-hint { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .mp-head, .mp-sat, .mp-label, .mp-hint { transition: none; } }

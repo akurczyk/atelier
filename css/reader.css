@@ -1,1 +1,38 @@
-/* Reader */
+/* Reader — a calm reading page */
+.rd { --rd-bg: var(--bg-window); --rd-fg: var(--fg); --rd-fg2: var(--fg-3); --rd-hl: #ffe58a; --rd-hl-fg: inherit; --rd-accent: #a0522d; --rd-line: var(--line);
+  flex: 1; min-height: 0; overflow: auto; background: var(--rd-bg); color: var(--rd-fg); outline: none; transition: background var(--dur-slow), color var(--dur-slow); }
+[data-theme="dark"] .rd[data-theme="auto"], .rd[data-theme="dark"] { --rd-bg: #1d1d20; --rd-fg: #e6e3dd; --rd-fg2: #8f8b85; --rd-hl: rgb(255 214 90 / .32); --rd-accent: #e0a377; --rd-line: rgb(255 255 255 / .1); }
+.rd[data-theme="light"] { --rd-bg: #fff; --rd-fg: #1c1c1e; --rd-fg2: #8b8b93; --rd-hl: #ffe58a; --rd-accent: #a0522d; --rd-line: rgb(0 0 0 / .08); color-scheme: light; }
+.rd[data-theme="sepia"] { --rd-bg: #f6efe1; --rd-fg: #43372a; --rd-fg2: #93836d; --rd-hl: #f3d27a; --rd-accent: #a0522d; --rd-line: rgb(80 55 20 / .12); color-scheme: light; }
+.rd[data-theme="dark"] { color-scheme: dark; }
+.rd-page { max-width: var(--rd-width, 40em); margin: 0 auto; padding: 46px 32px 90px; font-family: var(--rd-font, var(--font-serif)); font-size: var(--rd-size, 18px); line-height: 1.62; }
+.rd-head { margin-bottom: 1.2em; }
+.rd-kicker { font: 600 var(--fs-xs)/1.4 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--rd-accent); margin-bottom: .6em; }
+.rd-page h1 { font-size: 1.85em; line-height: 1.15; letter-spacing: -.015em; margin: 0 0 .6em; font-weight: 700; }
+.rd-page h2 { font-size: 1.3em; line-height: 1.25; margin: 1.6em 0 .5em; }
+.rd-page h3 { font-size: 1.08em; margin: 1.4em 0 .4em; }
+.rd-page p, .rd-page li { margin: 0 0 .9em; }
+.rd-page p[style] { color: inherit !important; }
+.rd-page ul, .rd-page ol { padding-left: 1.3em; margin: 0 0 1em; }
+.rd-page blockquote { margin: 1.2em 0; padding: .1em 0 .1em 1em; border-left: 3px solid var(--rd-accent); color: var(--rd-fg2); font-style: italic; }
+.rd-page img { max-width: 100%; height: auto; border-radius: var(--r-ctl); margin: .6em 0; }
+.rd-page pre { font-family: var(--font-mono); font-size: .8em; white-space: pre-wrap; background: color-mix(in srgb, var(--rd-fg) 6%, transparent); padding: .8em 1em; border-radius: var(--r-ctl); }
+.rd-page hr { border: 0; border-top: 1px solid var(--rd-line); margin: 2em 0; }
+.rd-page a { color: var(--rd-accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; }
+.rd-page ::selection { background: color-mix(in srgb, var(--rd-accent) 28%, transparent); }
+.rd-hl { background: var(--rd-hl); color: var(--rd-hl-fg); border-radius: 2px; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.rd-hl.flash { animation: rd-flash 1.2s var(--ease-out); }
+@keyframes rd-flash { 0%, 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--rd-accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.rd-card { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 12px 14px; margin: 0 0 1.6em;
+  border: 1px solid var(--rd-line); border-radius: var(--r-window); font-family: var(--font); background: color-mix(in srgb, var(--rd-fg) 3%, transparent); }
+.rd-fav { grid-row: span 2; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--rd-accent) 15%, transparent); color: var(--rd-accent); }
+.rd-host { font-size: var(--fs-sm); font-weight: 600; }
+.rd-url { font-size: var(--fs-xs); color: var(--rd-fg2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rd-orig { margin-top: 1.6em !important; font-family: var(--font); font-size: var(--fs-sm); }
+.rd-orig a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 600; }
+.rd-pdf { display: block; width: 100%; height: 72vh; border: 1px solid var(--rd-line); border-radius: var(--r-ctl); background: #fff; }
+.rd-note { font: var(--fs-xs)/1.4 var(--font); color: var(--rd-fg2); margin-top: .8em; }
+.rd-page.rd-pdf-wide, .rd-page.rd-pdf { max-width: 56em; }
+.rd-page.rd-none { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 70%; text-align: center; color: var(--rd-fg2); font-family: var(--font); font-size: var(--fs-md); }
+.rd-page.rd-none h2 { color: var(--rd-fg); margin: .6em 0 .2em; font-size: var(--fs-xl); }
+@media (prefers-reduced-motion: reduce) { .rd { transition: none; } .rd-hl.flash { animation: none; } }
