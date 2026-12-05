@@ -21,6 +21,15 @@ export const pictures = {
   // A poster for the studio wall.
   'Bauhaus.svg': wrap(
     `<rect width="${W}" height="${H}" fill="#f3ead8"/><rect x="140" y="140" width="520" height="520" fill="#e63946"/><circle cx="1050" cy="420" r="300" fill="#1d3557"/><path d="M600 900 900 380 1200 900Z" fill="#f4a261"/><rect x="1240" y="640" width="220" height="220" fill="#2a9d8f"/><circle cx="400" cy="800" r="110" fill="#e9c46a"/>`),
+  // Lisbon, from the October trip home (album "Lisbon").
+  'Tram 28.svg': wrap(
+    `<rect width="${W}" height="${H}" fill="url(#l)"/><path d="M0 520 180 470 330 500 520 430 760 470 980 400 1220 450 1420 410 1600 440V760H0Z" fill="#f2c9a0"/>`
+    + [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${40 + i * 200}" y="${430 + (i % 3) * 22}" width="150" height="${190 - (i % 3) * 22}" fill="${['#f6e3c5', '#e9a27c', '#f3d9a6', '#cfe0e8', '#f0b8a4', '#efe4d0', '#e8c07a', '#d9e6d2'][i]}"/><path d="M${30 + i * 200} ${430 + (i % 3) * 22} h170 l-20 -36 h-130Z" fill="#c4583d"/>` + [0, 1].map(j => `<rect x="${62 + i * 200 + j * 62}" y="${470 + (i % 3) * 22}" width="40" height="52" rx="4" fill="#5b6b7a" opacity=".55"/>`).join('')).join('')
+    + `<rect y="760" width="${W}" height="240" fill="#9a8f84"/><path d="M0 860H1600M0 900H1600" stroke="#6d635a" stroke-width="8"/><path d="M700 300 760 380M900 300 840 380" stroke="#333" stroke-width="5"/><path d="M200 330H1500" stroke="#333" stroke-width="3"/>`
+    + `<rect x="420" y="390" width="760" height="420" rx="40" fill="#f5c518"/><rect x="420" y="700" width="760" height="70" fill="#fff4cf"/><rect x="420" y="770" width="760" height="40" rx="10" fill="#3b3b3b"/>`
+    + [0, 1, 2, 3, 4].map(i => `<rect x="${460 + i * 140}" y="440" width="110" height="160" rx="14" fill="#2c3e50" opacity=".85"/>`).join('')
+    + `<text x="800" y="680" font-family="Inter, system-ui, sans-serif" font-size="56" font-weight="800" text-anchor="middle" fill="#3b3b3b">28  PRAZERES</text><circle cx="560" cy="830" r="36" fill="#222"/><circle cx="1040" cy="830" r="36" fill="#222"/>`,
+    `<linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ec3f0"/><stop offset="1" stop-color="#e6f4ff"/></linearGradient>`),
   'Orbit.svg': wrap(
     `<rect width="${W}" height="${H}" fill="#0d0d18"/>` + Array.from({ length: 7 }, (_, i) => `<circle cx="800" cy="500" r="${70 + i * 62}" fill="none" stroke="hsl(${250 - i * 22} 80% 70%)" stroke-width="${2 + (i % 3)}" opacity="${0.9 - i * 0.08}"/>`).join('') + `<circle cx="800" cy="500" r="46" fill="#ffd166"/><circle cx="1110" cy="380" r="16" fill="#7bdff2"/><circle cx="460" cy="660" r="22" fill="#f28482"/><circle cx="1210" cy="720" r="10" fill="#cdb4db"/>`),
 };
@@ -161,6 +170,46 @@ const readingList = [
   ['rl-aqua', 'Aqua.url', 'https://en.wikipedia.org/wiki/Aqua_(user_interface)'],
 ];
 
+// Stored properties (vfs.props): what the pictures show, and where the documents stand.
+export const pictureProps = {
+  'Alpine Lake.svg': { album: 'Alps', place: 'Oeschinen Lake', people: ['Sam Okafor'], rating: 5, liked: true },
+  'Sunset.svg': { album: 'Lisbon', place: 'Miradouro da Senhora do Monte, Lisbon', people: ['Inês Costa'], rating: 4 },
+  'Tram 28.svg': { album: 'Lisbon', place: 'Alfama, Lisbon', rating: 3 },
+  'Bauhaus.svg': { album: 'Studio', place: 'Atelier studio', rating: 3 },
+  'Orbit.svg': { album: 'Studio', rating: 2 },
+};
+const docProps = {
+  [ID.essay]: { project: 'Quarterly Review', status: 'Draft', people: ['Priya Raman'] },
+  [ID.brief]: { project: 'Project X', status: 'Final' },
+  [ID.roadmap]: { project: 'Project X', status: 'In progress' },
+  [ID.invoice]: { status: 'Sent', people: ['Priya Raman'] },
+};
+
+// Home/Smart Folders: saved queries (a folder with meta.query), listed live by the vfs.
+export const smartFolders = [
+  ['smart-red', 'Red Tagged', 'tag:red'],
+  ['smart-unread', 'Unread Mail', 'kind:mail is:unread'],
+  ['smart-lisbon', 'Pictures of Lisbon', 'kind:image album:Lisbon'],
+  ['smart-week', 'This Week', 'modified:week -kind:dir'],
+  ['smart-favs', 'Favourite People', 'kind:contact is:favorite'],
+];
+function seedSmartFolders(mk) {
+  const dir = mk('root', 'Smart Folders', { type: 'dir', id: 'smart', meta: { smartHome: true } });
+  smartFolders.forEach(([id, name, query]) => mk(dir.id, name, { type: 'dir', id, meta: { query } }));
+}
+
+/** Bring a file system saved by an older Atelier up to date (schema 1 → 2): add the smart
+ *  folders and the stored properties of the sample pictures, without touching user changes. */
+export function upgradeHome(mk, nodes) {
+  if (!nodes.smart && nodes.root) seedSmartFolders(mk);
+  const pics = nodes.pictures?.children || [];
+  for (const id of pics) {
+    const n = nodes[id];
+    if (n && pictureProps[n.name] && !n.props) n.props = { ...pictureProps[n.name] };
+  }
+  for (const [id, props] of Object.entries(docProps)) if (nodes[id] && !nodes[id].props) nodes[id].props = { ...props };
+}
+
 const day = 864e5;
 /** Fill a fresh Home. `mk(parentId, name, props)` creates a node; 'root' exists already. */
 export function seedHome(mk) {
@@ -170,19 +219,20 @@ export function seedHome(mk) {
   const dl = mk('root', 'Downloads', { type: 'dir', id: 'downloads' });
 
   mk(docs.id, 'Try It.doc', { content: tryItDoc, id: 'welcome', tags: ['blue'], ...ago(60) });
-  mk(docs.id, 'Windows, not apps.doc', { content: essayDoc, id: ID.essay, tags: ['orange'], meta: { goal: 3000 }, ...ago(1) });
-  mk(docs.id, 'Invoice 2026-014.doc', { content: invoiceDoc, id: ID.invoice, ...ago(9) });
+  mk(docs.id, 'Windows, not apps.doc', { content: essayDoc, id: ID.essay, tags: ['orange'], meta: { goal: 3000 }, props: docProps[ID.essay], ...ago(1) });
+  mk(docs.id, 'Invoice 2026-014.doc', { content: invoiceDoc, id: ID.invoice, props: docProps[ID.invoice], ...ago(9) });
 
   const px = mk(docs.id, 'Project X', { type: 'dir', id: 'projectx', tags: ['purple'] });
-  mk(px.id, 'Brief.doc', { content: briefDoc, id: ID.brief, tags: ['purple'], ...ago(40) });
-  mk(px.id, 'Roadmap.doc', { content: roadmapDoc, id: ID.roadmap, ...ago(7) });
+  mk(px.id, 'Brief.doc', { content: briefDoc, id: ID.brief, tags: ['purple'], props: docProps[ID.brief], ...ago(40) });
+  mk(px.id, 'Roadmap.doc', { content: roadmapDoc, id: ID.roadmap, props: docProps[ID.roadmap], ...ago(7) });
   mk(px.id, 'Inspector notes.doc', { content: inspectorDoc, id: ID.inspector, tags: ['red'], ...ago(0.4) });
   mk(px.id, 'Kick-off notes.doc', { content: kickoffDoc, id: ID.kickoff, ...ago(42) });
   mk(px.id, 'Inspector wireframe.svg', { content: wireframe, id: ID.wireframe, ...ago(0.5) });
   const rl = mk(px.id, 'Reading list', { type: 'dir', id: ID.reading });
   readingList.forEach(([id, name, url]) => mk(rl.id, name, { id, url, ...ago(20) }));
 
-  Object.entries(pictures).forEach(([name, content], i) => mk('pictures', name, { content, ...ago(30 + i * 15) }));
+  Object.entries(pictures).forEach(([name, content], i) => mk('pictures', name, { content, props: pictureProps[name], ...ago(30 + i * 15) }));
+  seedSmartFolders(mk);
 
   const notes = mk('root', 'Notes', { type: 'dir', id: 'notes' });
   sampleNotes.forEach(([name, content, meta], i) => mk(notes.id, name, { content, meta: { note: true, ...meta }, modified: Date.now() - i * 5e6 }));

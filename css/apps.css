@@ -37,6 +37,12 @@
 /* Selection actions in the inspector: "Open in Contacts" gets the room, Delete stays an icon. */
 .f-files-acts .btnrow.grow .ib { white-space: nowrap; min-width: 0; }
 .f-files-acts .btnrow.grow .ib.danger { flex: 0 0 36px; }
+/* Selection: never page text; a rubber band on empty space */
+.files-content { position: relative; user-select: none; -webkit-user-select: none; }
+.f-band { position: absolute; z-index: 2; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; }
+.insp-section.f-flash { animation: f-flash 1s var(--ease-out, ease-out); }
+@keyframes f-flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .insp-section.f-flash { animation: none; } }
 /* Smart folders, file drawers (mounts) and mounted objects */
 .fglyph { display: grid; place-items: center; }
 .fglyph svg { display: block; }

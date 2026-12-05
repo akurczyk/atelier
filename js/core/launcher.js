@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { wm } from './wm.js';
 import { apps } from './apps.js';
 import { appIcon } from './appicons.js';
-import { vfs, KIND_LABEL } from './vfs.js';
+import { vfs, KIND_LABEL, isStructured } from './vfs.js';
 import { settings } from './settings.js';
 import { dnd } from './dnd.js';
 import { tryCalc } from './mathparse.js';
@@ -149,12 +149,18 @@ function search(raw) {
     out.push({ kind: 'newwin', section: 'Open', label: `Open ${payloadLabel(payload)} in a new window`, sub: 'Opens with the matching app', icon: 'plus' });
     return out;
   }
+  const fileItem = n => ({ kind: 'file', label: n.name, sub: `${KIND_LABEL[n.kind] || 'File'} · ${vfs.pathOf(n.parent) || '/'}`, icon: n.icon || KIND_ICON[n.kind], node: n, app: n.appIcon ? apps[n.appIcon] : undefined });
+  if (q && isStructured(raw)) {
+    // a property query (tag:red, kind:pdf, album:Lisbon…): files only, in the vfs's order
+    out.push(...vfs.query(raw, { limit: 12 }).filter(n => !n.mountRoot).map(n => ({ ...fileItem(n), section: 'Files', s: 200 })));
+    return out;
+  }
   const calc = tryCalc(raw);
   if (calc != null) out.push({ kind: 'calc', section: 'Calculator', label: calc, sub: raw.trim() + ' =', icon: 'calculator', hint: 'Copy' });
   push('Apps', Object.values(apps).map(a => ({ kind: 'app', label: a.name, match: a.name + ' ' + (a.keywords || ''), sub: a.description || 'Application', icon: a.icon, app: a })), q ? 4 : 8);
   push('Windows', winItems(), q ? 6 : 5);
   if (q) {
-    push('Files', vfs.all().map(n => ({ kind: 'file', label: n.name, sub: `${KIND_LABEL[n.kind] || 'File'} · ${vfs.pathOf(n.parent) || '/'}`, icon: KIND_ICON[n.kind], node: n })), 8);
+    push('Files', vfs.all().map(fileItem), 8);
     push('Settings', SETTINGS.map(s => ({ kind: 'setting', label: s.label, match: s.label + ' ' + s.keys, sub: 'System Settings', icon: s.icon, setting: s })), 4);
     const looksUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(raw.trim());
     out.push({ kind: 'web', section: 'Web', label: looksUrl ? `Open ${raw.trim()}` : `Search Wikipedia for “${raw.trim()}”`, sub: 'Browser', icon: 'globe', url: looksUrl ? raw.trim() : `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(raw.trim())}` });

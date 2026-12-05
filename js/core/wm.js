@@ -512,6 +512,13 @@ function unminimize(id) {
 // ---------------------------------------------------------------------------
 function openNode(node, o = {}) {
   if (!node) return null;
+  if (node.virtual && node.type !== 'dir') {
+    // a mounted object: the mount opens it, or it names its app (and params) in node.open
+    const m = vfs.mountOf(node);
+    if (m?.open) return m.open(node, o) ?? null;
+    if (node.open?.app && apps[node.open.app]) return open(node.open.app, { ...(node.open.params || {}), ...(o.params || {}) });
+    if (node.kind === 'app' && apps[node.local]) return open(node.local, node.local === 'files' ? { id: 'root' } : {});
+  }
   if (node.kind === 'link') return open('browser', { url: node.url });
   const appId = appForNode(node);
   return open(appId, { id: node.id, ...(o.params || {}) });
@@ -519,6 +526,7 @@ function openNode(node, o = {}) {
 
 function openPayload(p) {
   if (!p) return null;
+  if (p.type === 'file' && p.ids?.length > 1) return p.ids.map(id => openNode(vfs.get(id))).filter(Boolean).pop() || null;
   if (p.type === 'file') return openNode(vfs.get(p.id));
   if (p.type === 'link') return open('browser', { url: p.url });
   if (p.type === 'text') return open('editor', { text: p.text });

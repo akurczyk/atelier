@@ -1,4 +1,4 @@
-// Boot: apply settings, load the file system, build the shell. The only window opened at
+// Boot: apply settings, load the file system (async, IndexedDB), build the shell. The only window opened at
 // start is the welcome document (Atelier.pdf in Preview), unless the user turned it off.
 import { apply as applySettings, settings } from './core/settings.js';
 import { vfs } from './core/vfs.js';
@@ -12,9 +12,11 @@ import { matchShortcut, isEditable } from './core/util.js';
 import { isPopoverOpen } from './core/popover.js';
 import { load, save } from './core/storage.js';
 import { WELCOME_PDF } from './apps/viewer.js';
+import { mountApplications } from './core/appmount.js';
 
 applySettings();
-vfs.init();
+await vfs.init(); // IndexedDB: one read, usually a few milliseconds
+mountApplications();
 wm.init(document.getElementById('workspace'));
 panel.init(document.getElementById('panel'));
 dock.init(document.getElementById('dock'));

@@ -38,11 +38,14 @@ import fontbook from '../apps/fontbook.js';
 export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator, store,
   photos, sheets, slides, reader, maps, tasks, clock, weather, voicememos, archive, fontbook };
 
+/** The app a node opens in. Virtual nodes (mounts) name theirs in `node.open.app`. */
 export function appForNode(node) {
   if (!node) return 'files';
+  if (node.type === 'dir') return 'files';                        // folders, smart folders, mounts
+  if (node.open?.app && apps[node.open.app]) return node.open.app;
   if (node.kind === 'image' && node.meta?.drawing) return 'draw'; // drawings stay editable
   if (node.kind === 'text' && node.meta?.note) return 'notes';     // notes open in Notes
   if (node.meta?.companion) return 'assistant';                   // Companion chats
   return { dir: 'files', image: 'viewer', pdf: 'viewer', doc: 'editor', text: 'editor', link: 'browser',
-    contact: 'contacts', event: 'calendar', mail: 'mail', chat: 'messages' }[node.kind] || 'editor';
+    contact: 'contacts', event: 'calendar', mail: 'mail', chat: 'messages', audio: 'voicememos', video: 'video', app: 'files' }[node.kind] || (node.virtual ? 'files' : 'editor');
 }

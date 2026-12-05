@@ -1,4 +1,7 @@
-// localStorage persistence, always wrapped in try/catch (private mode, quota…)
+// localStorage persistence, always wrapped in try/catch (private mode, quota…). Settings and
+// small app stores live here; the file system (nodes, versions, blobs) lives in IndexedDB
+// (js/core/idb.js, used by vfs.js).
+import { idb } from './idb.js';
 const PREFIX = 'atelier.v1.';
 const pending = new Map();
 let disabled = false;
@@ -22,6 +25,10 @@ export function save(key, value) {
   }
 }
 
+export function remove(key) {
+  try { localStorage.removeItem(PREFIX + key); } catch (e) { console.warn('[storage] remove failed', key, e); }
+}
+
 /** Debounced save; `getter` is called when the timer fires (or on unload). */
 export function saveLater(key, getter, ms = 300) {
   const p = pending.get(key);
@@ -42,11 +49,14 @@ export function clearAll() {
 
 window.addEventListener('beforeunload', flush);
 
-/** Erase everything and reload, without letting pending saves write state back. */
-export function wipeAndReload() {
+/** Erase everything (localStorage and the IndexedDB file system) and reload, without
+ *  letting pending saves write state back. */
+export async function wipeAndReload() {
   disabled = true;
+  idb.disable();
   for (const p of pending.values()) clearTimeout(p.t);
   pending.clear();
   clearAll();
+  await Promise.race([idb.wipe(), new Promise(r => setTimeout(r, 1500))]);
   location.reload();
 }
