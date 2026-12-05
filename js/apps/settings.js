@@ -10,7 +10,7 @@ import { wipeAndReload } from '../core/storage.js';
 const ACCENTS = ['#2f7cf6', '#7c5cff', '#e0457b', '#ef4444', '#f97316', '#d4a20b', '#16a34a', '#0891b2', '#6b7280'];
 const SECTIONS = [
   ['appearance', 'Appearance', 'palette'], ['wallpaper', 'Wallpaper', 'image'], ['layout', 'Layout & Material', 'grid'],
-  ['corners', 'Hot Corners', 'corner-dr'], ['data', 'Storage', 'save'],
+  ['corners', 'Hot Corners', 'corner-dr'], ['startup', 'Startup', 'file-text'], ['data', 'Storage', 'save'],
 ];
 
 class Settings {
@@ -76,6 +76,10 @@ class Settings {
         { type: 'slider', id: 'dwell', label: 'Dwell time before a corner triggers', min: 0, max: 800, step: 10, value: s.dwell, default: defaults.dwell, unit: ' ms', onInput: set('dwell') },
         { type: 'note', text: 'Bottom-left opens the Launcher. Bottom-right opens All Windows (both are also the first two buttons in the Dock). While dragging an object, the corners spring-load: All Windows switches to a window on hover, the Launcher delivers the object to the window you type.' },
       ] },
+      { title: 'Startup', fields: [
+        { type: 'toggle', id: 'welcome', label: 'Show the welcome document at startup', value: s.welcomeAtStartup, onChange: set('welcomeAtStartup') },
+        { type: 'note', text: 'Opens Atelier.pdf (in Home/Documents) in Preview when Atelier loads. Otherwise the desktop starts empty.' },
+      ] },
       { title: 'Storage', fields: [
         { type: 'note', text: 'Files and settings are saved in this browser’s localStorage. Windows are not: the desktop starts empty on every load.' },
         { type: 'buttons', id: 'rs', buttons: [{ label: 'Restore Default Settings', action: () => settings.reset() }, { label: 'Reset Everything…', danger: true, action: () => this.resetAll() }] },
@@ -107,6 +111,6 @@ class Settings {
 }
 
 export default {
-  id: 'settings', name: 'Settings', icon: 'settings', description: 'Appearance, wallpaper, layout, hot corners', keywords: 'preferences system control panel',
+  id: 'settings', name: 'Settings', icon: 'settings', description: 'Appearance, wallpaper, layout, hot corners, startup', keywords: 'preferences system control panel',
   create: () => new Settings(),
 };

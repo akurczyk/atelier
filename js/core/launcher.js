@@ -28,6 +28,7 @@ const SETTINGS = [
   { label: 'Screen Corner Radius', keys: 'rounded corners display', icon: 'monitor', section: 'layout' },
   { label: 'Hot Corner Delay', keys: 'dwell hot corners launcher overview', icon: 'clock', section: 'corners' },
   { label: 'Reduce Motion', keys: 'animation accessibility', icon: 'sparkle', section: 'appearance' },
+  { label: 'Welcome Document at Startup', keys: 'startup welcome pdf intro guide login launch', icon: 'file-text', section: 'startup' },
 ];
 
 export const launcher = {

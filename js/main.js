@@ -1,5 +1,6 @@
-// Boot: apply settings, load the file system, build the shell. No windows open at start.
-import { apply as applySettings } from './core/settings.js';
+// Boot: apply settings, load the file system, build the shell. The only window opened at
+// start is the welcome document (Atelier.pdf in Preview), unless the user turned it off.
+import { apply as applySettings, settings } from './core/settings.js';
 import { vfs } from './core/vfs.js';
 import { wm } from './core/wm.js';
 import { panel, getMenus } from './core/panel.js';
@@ -9,6 +10,8 @@ import { overview } from './core/overview.js';
 import { hotcorners } from './core/hotcorners.js';
 import { matchShortcut, isEditable } from './core/util.js';
 import { isPopoverOpen } from './core/popover.js';
+import { load, save } from './core/storage.js';
+import { WELCOME_PDF } from './apps/viewer.js';
 
 applySettings();
 vfs.init();
@@ -18,7 +21,28 @@ dock.init(document.getElementById('dock'));
 launcher.init(document.getElementById('launcher'));
 overview.init();
 hotcorners.init();
-window.__atelierBooted = true; // the desktop starts empty: no windows are opened or restored
+seedWelcome();
+openWelcome();
+window.__atelierBooted = true; // windows are never restored: only the welcome document opens
+
+/** Put Atelier.pdf into Home/Documents once per profile; a user who deletes it keeps it deleted. */
+function seedWelcome() {
+  if (load('welcomeSeeded', false)) return;
+  if (!vfs.get(WELCOME_PDF.id)) {
+    const parent = vfs.get('documents')?.type === 'dir' ? 'documents' : 'root';
+    vfs.create(parent, WELCOME_PDF.name, { id: WELCOME_PDF.id, kind: 'pdf', src: WELCOME_PDF.src, tags: ['blue'] });
+  }
+  save('welcomeSeeded', true);
+}
+
+/** Open the welcome document as the only window: large, A4-ish, centred, focused. */
+function openWelcome() {
+  if (!settings.get('welcomeAtStartup') || !vfs.get(WELCOME_PDF.id)) return;
+  const a = wm.area(), g = settings.get('gap');
+  const hh = Math.max(320, a.h - 2 * g);
+  const w = Math.max(420, Math.min(Math.round(a.w * 0.72), Math.round(hh * 1.02), a.w - 2 * g));
+  wm.open('viewer', { id: WELCOME_PDF.id }, { rect: { x: Math.round((a.w - w) / 2), y: Math.round((a.h - hh) / 2), w, h: hh } });
+}
 
 // ---------------------------------------------------------------------------
 // Global keyboard: menu shortcuts of the active window (+ the Window menu).
