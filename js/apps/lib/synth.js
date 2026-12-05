@@ -11,9 +11,8 @@ import { load, save } from '../../core/storage.js';
 
 // ---------------------------------------------------------------------------- catalog
 // The catalog (artists, albums, songs, playlists, artwork) lives in music-catalog.js; songs are
-// parametric descriptions this engine renders. Re-exported here for older imports.
+// parametric descriptions this engine renders.
 import { SCALES, ALBUMS, trackById, collection } from './music-catalog.js';
-export { ALBUMS, TRACKS, PLAYLISTS, trackById, albumById, collection, artwork, fmtTime } from './music-catalog.js';
 
 // ---------------------------------------------------------------------------- note rendering
 const mtof = m => 440 * 2 ** ((m - 69) / 12);

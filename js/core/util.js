@@ -31,11 +31,6 @@ export function h(tag, props, ...kids) {
 export const uid = (p = 'id') => p + '-' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function debounce(fn, ms) {
-  let t;
-  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
-}
-
 export function rafThrottle(fn) {
   let queued = false, args;
   return (...a) => {

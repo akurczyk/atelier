@@ -2,8 +2,6 @@
 // title bars, All Windows filter, Dock previews).
 //   appIcon(app, size = 32)   → HTMLElement  (app = an app module: { id, name, icon })
 //   appIconMarkup(app, size)  → SVG string
-//   appIconURL(app)           → data: URL of the SVG (for <img>, CSS backgrounds, drag images)
-//   appColor(app)             → the app's tile colour (hex)
 //
 // Design: a soft squircle tile (superellipse) filled with one restrained colour per app and a
 // barely-there vertical shade (≈12% lighter at the top — no gloss, no shine), carrying a simple
@@ -170,8 +168,6 @@ function spec(app) {
   return specs.get(key);
 }
 
-export const appColor = app => spec(app).color;
-
 let seq = 0;
 export function appIconMarkup(app, size = 32) {
   const { color, glyph } = spec(app);
@@ -181,10 +177,6 @@ export function appIconMarkup(app, size = 32) {
     + `<path d="${TILE}" fill="url(#${gid})"/>`
     + `<path class="appicon-rim" d="${TILE}" fill="none" stroke="#000" stroke-opacity=".12" stroke-width=".7" transform="translate(.35 .35) scale(.978)"/>`
     + glyph(color) + `</svg>`;
-}
-
-export function appIconURL(app) {
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(appIconMarkup(app, 64).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
 }
 
 export function appIcon(app, size = 32) {

@@ -68,7 +68,7 @@ export const vfs = {
     if (d && d.nodes && d.nodes.root) nodes = d.nodes; else seed();
   },
   reset() { seed(); bus.emit('vfs', { type: 'reset' }); },
-  /** Home/Notes, created (with sample notes) for file systems saved before Notes existed. */
+  /** Home/Notes; recreated with the sample notes if it is missing. */
   ensureNotes() {
     if (nodes.notes) return nodes.notes;
     const f = mk('root', 'Notes', { type: 'dir', id: 'notes' });

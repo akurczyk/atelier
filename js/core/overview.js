@@ -6,7 +6,6 @@
 import { h } from './util.js';
 import { bus } from './bus.js';
 import { wm, WINDOW_COLORS } from './wm.js';
-import { icon } from './icons.js';
 import { appIcon } from './appicons.js';
 import { dnd, refreshDropTarget } from './dnd.js';
 import { closePopover } from './popover.js';

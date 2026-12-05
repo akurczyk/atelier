@@ -45,7 +45,7 @@
         var el = document.getElementById('boot-error');
         var fileProto = location.protocol === 'file:';
         el.innerHTML = '<h1>Atelier couldn’t start</h1>' + (fileProto
-          ? '<p>This page was opened directly from disk (<code>file://</code>). Browsers block JavaScript modules there.</p><p>Serve the folder instead:</p><pre>cd ' + decodeURI(location.pathname.replace(/\/index\.html$/, '')) + '\npython3 -m http.server</pre><p>then open <a href="http://localhost:8000">http://localhost:8000</a>.</p>'
+          ? '<p>This page was opened directly from disk (<code>file://</code>). Browsers block JavaScript modules there.</p><p>Serve the folder instead:</p><pre>cd ' + decodeURI(location.pathname.replace(/\/index\.html$/, '')).replace(/</g, '&lt;') + '\npython3 tools/serve.py 8000</pre><p>then open <a href="http://localhost:8000">http://localhost:8000</a>.</p>'
           : '<p>A script failed while starting up.</p>') +
           (errors.length ? '<pre class="errs">' + errors.slice(0, 5).join('\n').replace(/</g, '&lt;') + '</pre>' : '');
         el.hidden = false;

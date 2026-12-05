@@ -5,7 +5,8 @@
 // folded away. Opening a video navigates in place (Alt: new window); Pop Out opens a small
 // floating player window. Footage and sound are generated live (lib/reels.js) — no network.
 import { h, rafThrottle, toast } from '../core/util.js';
-import { avatar, glyph } from '../core/inspector.js';
+import { icon } from '../core/icons.js';
+import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
 import { wm } from '../core/wm.js';
 import { sortedContacts, contact } from './lib/people.js';
@@ -113,7 +114,7 @@ class Watch {
     return list.length ? h('div', { class: 'vd-grid' }, list.map(v => this.card(v))) : h('div', { class: 'vd-empty' }, empty);
   }
   heading(text, sub, onClick) {
-    const el = h(onClick ? 'button' : 'h2', { class: 'vd-h2' + (onClick ? ' link' : '') }, text, sub ? h('span', null, sub) : null, onClick ? glyph('chevron-right', 16, 2) : null);
+    const el = h(onClick ? 'button' : 'h2', { class: 'vd-h2' + (onClick ? ' link' : '') }, text, sub ? h('span', null, sub) : null, onClick ? icon('chevron-right', 16, 2) : null);
     if (onClick) el.addEventListener('click', onClick);
     return el;
   }
@@ -194,7 +195,7 @@ class Watch {
     const total = vids.reduce((a, v) => a + v.dur, 0);
     return h('div', { class: 'vd-page vd-listpage' },
       h('div', { class: 'vd-listhead' },
-        vids[0] ? h('img', { src: thumbnail(vids[0]), alt: '', draggable: false }) : h('div', { class: 'vd-listph' }, glyph('video', 34, 1.5)),
+        vids[0] ? h('img', { src: thumbnail(vids[0]), alt: '', draggable: false }) : h('div', { class: 'vd-listph' }, icon('video', 34, 1.5)),
         h('div', null, h('div', { class: 'vd-kind' }, LISTS[this.p.list] ? 'Library' : 'Playlist'), h('h1', null, name),
           h('div', { class: 'vd-sub' }, `${vids.length} ${vids.length === 1 ? 'video' : 'videos'}${total ? ' · ' + fmtTime(total) : ''}`))),
       vids.length ? h('div', { class: 'vd-rows' }, vids.map((v, i) => this.card(v, { row: true, num: i + 1 }))) : h('div', { class: 'vd-empty' }, 'Nothing here yet.'));
@@ -209,7 +210,7 @@ class Watch {
     this.cc = h('div', { class: 'vd-cc' });
     this.bar = h('i');
     this.endEl = h('div', { class: 'vd-end' });
-    this.stage = h('div', { class: 'vd-stage', title: 'Click to play or pause' }, this.canvas, h('div', { class: 'vd-big' }, glyph('play', 34)), this.cc, this.endEl, h('div', { class: 'vd-bar' }, this.bar));
+    this.stage = h('div', { class: 'vd-stage', title: 'Click to play or pause' }, this.canvas, h('div', { class: 'vd-big' }, icon('play', 34)), this.cc, this.endEl, h('div', { class: 'vd-bar' }, this.bar));
     this.stage.addEventListener('click', e => { if (!e.target.closest('.vd-end button')) this.toggle(); });
     this.ro = new ResizeObserver(() => this.sizeCanvas());
     this.ro.observe(this.stage);
@@ -247,7 +248,7 @@ class Watch {
       h('div', null,
         h('div', { class: 'vd-cmh' }, h('b', null, '@' + c.who), h('span', null, c.mine ? 'just now' : fmtAgo(c.days))),
         h('p', null, this.linkify(c.text)),
-        h('div', { class: 'vd-cml' }, glyph('thumbs-up', 13), c.likes ? fmtCount(c.likes) : '')));
+        h('div', { class: 'vd-cml' }, icon('thumbs-up', 13), c.likes ? fmtCount(c.likes) : '')));
     this.commentsEl.replaceChildren(
       h('h2', { class: 'vd-h2' }, `${(v.commentCount + mine.length).toLocaleString()} comments`),
       ...mine.map(item), ...list.map(item));
@@ -315,13 +316,13 @@ class Watch {
     this.ended = true;
     library.setProgress(this.v, this.v.dur);
     const next = related(this.v, 1)[0];
-    const replay = h('button', { class: 'vd-endbtn' }, glyph('rotate-ccw', 16), 'Replay');
+    const replay = h('button', { class: 'vd-endbtn' }, icon('rotate-ccw', 16), 'Replay');
     replay.addEventListener('click', () => this.play());
     if (P().autoplay && next) {
       let n = 5;
       const label = h('span', null, `Up next in ${n}`);
       const cancel = h('button', { class: 'vd-endbtn' }, 'Cancel');
-      const now = h('button', { class: 'vd-endbtn primary' }, glyph('play', 14), 'Play now');
+      const now = h('button', { class: 'vd-endbtn primary' }, icon('play', 14), 'Play now');
       cancel.addEventListener('click', () => { clearInterval(this.countdown); this.endEl.replaceChildren(replay); });
       now.addEventListener('click', () => this.go({ view: 'watch', v: next.id, pip: this.p.pip, play: true }));
       this.endEl.replaceChildren(h('div', { class: 'vd-next' }, h('img', { src: thumbnail(next), alt: '' }), h('div', null, label, h('b', null, next.title), h('small', null, channelById(next.ch).name))), h('div', { class: 'vd-endrow' }, cancel, now));

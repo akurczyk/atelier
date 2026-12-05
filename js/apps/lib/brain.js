@@ -13,10 +13,11 @@ import { settings } from '../../core/settings.js';
 import { wallpapers } from '../../core/wallpapers.js';
 import { tryCalc } from '../../core/mathparse.js';
 import { flush, load } from '../../core/storage.js';
-import { toast, stripHtml } from '../../core/util.js';
+import { stripHtml } from '../../core/util.js';
 import { people, me } from './people.js';
 import { mail } from './mailstore.js';
-import { player, ALBUMS, TRACKS, PLAYLISTS, albumById } from './synth.js';
+import { player } from './synth.js';
+import { ALBUMS, TRACKS, PLAYLISTS, albumById } from './music-catalog.js';
 
 // ---------------------------------------------------------------------------- text helpers
 export const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
@@ -143,7 +144,6 @@ export function findContact(phrase) {
 }
 
 // ---------------------------------------------------------------------------- dates & times
-const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WD_RE = '(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday|sday)?';
 const WD_PL = { niedziel: 0, poniedzial: 1, wtor: 2, srod: 3, czwart: 4, piat: 5, sobot: 6 };
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -318,7 +318,6 @@ async function calendarWin(agent, date) {
   w = await agent.step('Opening Calendar…', () => wm.open('calendar', { date: iso(date), view: 'week' }), { done: 'Opened Calendar', target: x => ({ win: x.id }), icon: 'calendar' });
   return w;
 }
-const appList = () => Object.keys(apps).filter(id => id !== 'assistant').map(appName).join(', ');
 
 // ---------------------------------------------------------------------------- intents
 const I = [];
@@ -651,21 +650,19 @@ def('event', (s, raw) => parseEvent(s, raw), async (e, agent) => {
   }
   const dur = e.dur || (/lunch|dinner/.test(t) ? 60 : /coffee|call|standup|1:1/.test(t) ? 30 : 60);
   const w = await calendarWin(agent, date);
-  if (!w?.inst?.create) { agent.say('Calendar didn’t respond — please try again.'); return; }
-  const ev = await agent.step(`Adding “${e.title}” to Calendar…`, () => {
+  if (!w?.inst?.addEvent) { agent.say('Calendar didn’t respond — please try again.'); return; }
+  await agent.step(`Adding “${e.title}” to Calendar…`, () => {
     w.inst.go?.(date, w.inst.view === 'month' ? 'month' : 'week');
-    const x = w.inst.create(date, allDay ? 0 : min, allDay ? 0 : Math.min(24 * 60, min + dur), allDay);
-    w.inst.update(x, { title: e.title, location: e.location });
+    const x = w.inst.addEvent({ date, startMin: allDay ? 0 : min, endMin: allDay ? 0 : Math.min(24 * 60, min + dur), allDay, title: e.title, location: e.location });
     wm.focus(w.id);
     return x;
   }, {
     done: `Added “${e.title}” · ${fmtDay(date)}${allDay ? '' : ' ' + fmtMin(min)}`, icon: 'calendar', target: () => ({ win: w.id }),
-    undo: x => { const cw = wm.list().find(y => y.appId === 'calendar'); if (cw) { cw.inst.selId = x.id; const live = cw.inst.sel; if (live) cw.inst.remove(live); } },
+    undo: x => wm.list().find(y => y.appId === 'calendar')?.inst.removeEvent(x.id),
   });
   agent.setLast(w);
   agent.say(lead(agent, `**${esc(e.title)}** is on your calendar ${fmtDay(date)}${allDay ? ' (all day)' : ` at ${fmtMin(min)}–${fmtMin(Math.min(24 * 60 - 1, min + dur))}`}${e.location ? ` at ${esc(e.location)}` : ''}.`));
   if (/\bwith\s+(\w+)/i.test(e.title)) { const c = findContact(/\bwith\s+(\w+)/i.exec(e.title)[1]); if (c) agent.chips([{ label: `Email ${c.name.split(' ')[0]} about it`, ask: `email ${c.name.split(' ')[0]} about ${e.title} ${fmtDay(date)}${allDay ? '' : ' at ' + fmtMin(min)}` }, { label: `Text ${c.name.split(' ')[0]}`, ask: `text ${c.name.split(' ')[0]}: ${e.title} ${fmtDay(date)}${allDay ? '' : ' at ' + fmtMin(min)}?` }]); }
-  void ev;
 });
 def('delevent', (s, raw) => { const m = /^(?:please\s+)?(?:delete|remove|cancel|usun|odwolaj)\s+(?:the\s+|my\s+)?(?:event\s+|meeting\s+|appointment\s+)?["“]?(.+?)["”]?(?:\s+(?:event|meeting))?(?:\s+(?:from|in|z)\s+(?:my\s+|the\s+)?(?:calendar|kalendarza))?$/d.exec(s); return m && /\b(calendar|event|meeting|appointment|kalendarz)/.test(s) ? trimQ(cut(m, raw, 1)) : null; }, async (q, agent) => {
   const data = calendarData();
@@ -675,9 +672,9 @@ def('delevent', (s, raw) => { const m = /^(?:please\s+)?(?:delete|remove|cancel|
   const d = new Date(ev.start);
   const w = await calendarWin(agent, d);
   const snap = { ...ev };
-  await agent.step(`Deleting “${ev.title}”…`, () => { w.inst.selId = ev.id; const live = w.inst.sel; if (live) w.inst.remove(live); }, {
+  await agent.step(`Deleting “${ev.title}”…`, () => w.inst.removeEvent(ev.id), {
     done: `Deleted “${ev.title}”`, icon: 'trash',
-    undo: () => { const cw = wm.list().find(y => y.appId === 'calendar'); if (!cw) return; const x = cw.inst.create(new Date(snap.start), 0, 60, snap.allDay); cw.inst.update(x, { ...snap, id: x.id }); },
+    undo: () => { const { id, ...fields } = snap; wm.list().find(y => y.appId === 'calendar')?.inst.addEvent({ ...fields, date: new Date(snap.start), endMin: 60 }); },
   });
 });
 
@@ -741,7 +738,7 @@ def('email', (s, raw) => parseMail(s, raw), async (m, agent) => {
   const body = m.body ? `Hi ${(m.who?.name || '').split(' ')[0] || 'there'},\n\n${m.body.replace(/[^.!?]$/, '$&.')}\n\nBest,\n${me().name.split(' ')[0]}` : m.subject ? emailBody(m.subject.toLowerCase(), m.who?.name) : '';
   const w = await agent.step(`Drafting an email${m.who ? ` to ${m.who.name || m.who.email}` : ''}…`, () => wm.open('mail', { compose: { to, subject, body, attachments, keepBody: !!body } }), {
     done: `Draft${m.who ? ` to ${(m.who.name || m.who.email).split(' ')[0]}` : ''}${subject ? `: “${subject}”` : ''}`, icon: 'mail', target: x => ({ win: x.id }),
-    undo: x => { if (wm.get(x.id)) { x.inst.dirty = false; x.inst.saveDraft = () => {}; wm.close(x.id); } },
+    undo: x => { if (wm.get(x.id)) x.inst.discard({ ask: false }); },
   });
   agent.setLast(w);
   if (m.send && m.who && subject) {
@@ -781,12 +778,8 @@ def('text', (s, raw) => parseText(s, raw), async (m, agent) => {
   else w = await agent.step(`Opening your conversation with ${first}…`, () => wm.open('messages', { with: m.c.id }), { done: `Opened chat with ${first}`, undo: x => wm.close(x.id), target: x => ({ win: x.id }), icon: 'messages' });
   agent.setLast(w);
   if (!m.body) { agent.say(`Your conversation with ${first} is open — what would you like to say?`); return; }
-  const sent = await agent.step(`Sending “${m.body}”…`, () => {
-    const i = w.inst; i.input.value = m.body; i.send();
-    return i.c?.msgs?.[i.c.msgs.length - 1];
-  }, { done: `Sent to ${first}`, icon: 'send', target: () => ({ win: w.id }),
-    undo: msg => { const i = wm.get(w.id)?.inst; if (i?.c && msg) i.set('msgs', i.c.msgs.filter(x => x !== msg)); } });
-  void sent;
+  await agent.step(`Sending “${m.body}”…`, () => w.inst.sendText(m.body), { done: `Sent to ${first}`, icon: 'send', target: () => ({ win: w.id }),
+    undo: msg => wm.get(w.id)?.inst.unsend(msg) });
   agent.say(lead(agent, `Sent to ${first}. They usually answer quickly.`));
 });
 def('contactinfo', (s, raw) => {

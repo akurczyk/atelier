@@ -1,7 +1,6 @@
 // Terminal: a small mock shell over the virtual FS. `open` opens files, URLs and apps in new windows.
-import { h, escapeHtml } from '../core/util.js';
+import { h, escapeHtml, stripHtml } from '../core/util.js';
 import { vfs, KIND_LABEL } from '../core/vfs.js';
-import { stripHtml } from '../core/util.js';
 import { evaluate, formatNumber } from '../core/mathparse.js';
 import { apps } from '../core/apps.js';
 import { normalizeURL } from './browser.js';

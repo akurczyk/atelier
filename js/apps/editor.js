@@ -523,4 +523,3 @@ export default {
   defaultSize: { w: 830 }, // wide enough for the 720 px sheet of paper plus the desk around it
   create: () => new Editor(),
 };
-export { stripHtml };

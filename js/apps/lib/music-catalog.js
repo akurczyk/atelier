@@ -622,4 +622,3 @@ export function mosaicCover(albumIds, seed = '') {
 }
 
 export const NEW_RELEASES = ALBUMS.filter(a => a.year >= 2026).sort((a, b) => b.released.localeCompare(a.released));
-export const STATS = { artists: ARTISTS.length, albums: ALBUMS.length, tracks: TRACKS.length, playlists: PLAYLISTS.length, genres: GENRES.length };

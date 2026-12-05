@@ -1,4 +1,4 @@
-// The user's music library — what you keep from the catalog: liked songs, saved albums and
+// The personal music library — what you keep from the catalog: liked songs, saved albums and
 // playlists, followed artists, your own playlists ("collections"), what you played recently —
 // plus the "made for you" mixes derived from it. Persisted in localStorage ('music-library').
 // Every change notifies subscribers (all Music windows re-render what depends on it).

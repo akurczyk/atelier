@@ -3,7 +3,7 @@
 //   mount(container, params, ctx)   build UI inside the window body
 //   getMenu()                       → [{ title, items: [{label, shortcut, action, icon, pin, ...}] }]
 //   getInspector(selection)         → declarative inspector description
-//   serialize()                     → params to restore the window after reload
+//   serialize()                     → params that reopen the window in the same state
 //   unmount(), focus(), acceptsDrop(payload), onDrop(payload, {x, y})
 // and emits ctx.emit('selectionchange', selection) whenever its selection changes.
 import files from '../apps/files.js';
@@ -24,7 +24,8 @@ import assistant from '../apps/assistant.js';
 import video from '../apps/video.js';
 
 export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator };
-export const pinned = ['files', 'browser', 'editor', 'mail', 'messages', 'calendar', 'notes', 'music', 'draw', 'viewer', 'contacts', 'terminal', 'calculator', 'settings'];
+/** Curated order of the Launcher grid; apps not listed follow A–Z. */
+export const launcherOrder = ['files', 'browser', 'editor', 'mail', 'messages', 'calendar', 'notes', 'music', 'draw', 'viewer', 'contacts', 'terminal', 'calculator', 'settings'];
 
 export function appForNode(node) {
   if (!node) return 'files';

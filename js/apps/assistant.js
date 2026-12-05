@@ -8,7 +8,7 @@ import { wm } from '../core/wm.js';
 import { bus } from '../core/bus.js';
 import { vfs } from '../core/vfs.js';
 import { apps } from '../core/apps.js';
-import { glyph } from '../core/inspector.js';
+import { icon } from '../core/icons.js';
 import { appIcon } from '../core/appicons.js';
 import { KIND_ICON } from '../core/payload.js';
 import { makeStore, newId, shortWhen } from './lib/store.js';
@@ -95,7 +95,7 @@ class Assistant {
       else if (e.key === 'ArrowUp' && !this.input.value) { const last = userMsgs(this.chat).pop(); if (last) { e.preventDefault(); this.input.value = last.text; this.grow(); } }
       else if (e.key === 'Escape' && this.busy) { this.stopReq = true; }
     });
-    this.sendBtn = h('button', { class: 'ai-send', title: 'Send (Enter)', 'aria-label': 'Send' }, glyph('arrow-up', 16, 2.4));
+    this.sendBtn = h('button', { class: 'ai-send', title: 'Send (Enter)', 'aria-label': 'Send' }, icon('arrow-up', 16, 2.4));
     this.sendBtn.addEventListener('click', () => (this.busy ? (this.stopReq = true) : this.submit()));
     this.pills = h('div', { class: 'ai-pills' });
     this.composer = h('div', { class: 'ai-composer' }, this.pills, h('div', { class: 'ai-field' }, this.input, this.sendBtn));
@@ -190,7 +190,7 @@ class Assistant {
     this.busy = true;
     this.stopReq = false;
     this.sendBtn.classList.add('stop');
-    this.sendBtn.replaceChildren(glyph('square', 12, 2.6));
+    this.sendBtn.replaceChildren(icon('square', 12, 2.6));
     this.sendBtn.title = 'Stop (Esc)';
     store.commit({ chat: c.id });
     this.render();
@@ -239,7 +239,7 @@ class Assistant {
     c.updated = Date.now();
     this.busy = false;
     this.sendBtn.classList.remove('stop');
-    this.sendBtn.replaceChildren(glyph('arrow-up', 16, 2.4));
+    this.sendBtn.replaceChildren(icon('arrow-up', 16, 2.4));
     this.sendBtn.title = 'Send (Enter)';
     if (this.clearAfter) { this.clearAfter = false; this.clearChat(); }
     store.commit({ chat: c.id });
@@ -299,7 +299,7 @@ class Assistant {
     this.log.scrollTop = toBottom || atBottom ? this.log.scrollHeight : top;
     this.ctx.setTitle(c.title || 'New Chat');
     this.pills.replaceChildren(...this.pending.map((p, i) => {
-      const x = h('button', { class: 'ai-x', title: 'Remove', 'aria-label': 'Remove attachment' }, glyph('x', 11, 2.4));
+      const x = h('button', { class: 'ai-x', title: 'Remove', 'aria-label': 'Remove attachment' }, icon('x', 11, 2.4));
       x.addEventListener('click', () => { this.pending.splice(i, 1); this.render(); this.ctx.refresh(); });
       return h('span', { class: 'ai-pill' }, this.attIcon(p), h('span', null, this.attName(p)), x);
     }));
@@ -314,7 +314,7 @@ class Assistant {
     this.log.scrollTop = this.log.scrollHeight;
   }
   attName(a) { return a.type === 'file' ? (vfs.get(a.id)?.name || a.name || 'File') : a.type === 'link' ? (a.title || a.url) : '“' + (a.text || '').slice(0, 30) + '…”'; }
-  attIcon(a) { return glyph(a.type === 'file' ? (KIND_ICON[vfs.get(a.id)?.kind] || 'file') : a.type === 'link' ? 'link' : 'type', 13); }
+  attIcon(a) { return icon(a.type === 'file' ? (KIND_ICON[vfs.get(a.id)?.kind] || 'file') : a.type === 'link' ? 'link' : 'type', 13); }
   msgEl(m, streaming = false) {
     if (m.role === 'user') {
       return h('div', { class: 'ai-msg user', dataset: { id: m.id } },
@@ -325,13 +325,13 @@ class Assistant {
     const text = m.text ? h('div', { class: 'ai-text' + (streaming ? ' streaming' : ''), html: md(m.text) }) : (m.pending && !m.steps?.length ? h('div', { class: 'ai-typing', 'aria-label': 'Thinking' }, h('i'), h('i'), h('i')) : null);
     const chips = m.chips?.length && !m.pending ? h('div', { class: 'ai-chips' }, m.chips.map(ch => h('button', { class: 'ai-chip', dataset: { ask: ch.ask || ch.label } }, ch.label))) : null;
     return h('div', { class: 'ai-msg bot' + (m.alert ? ' alert' : ''), dataset: { id: m.id } },
-      h('div', { class: 'ai-avatar' }, glyph(m.alert ? 'timer' : 'sparkle', 15, 2)),
+      h('div', { class: 'ai-avatar' }, icon(m.alert ? 'timer' : 'sparkle', 15, 2)),
       h('div', { class: 'ai-body' }, steps, text, chips));
   }
   stepEl(st) {
     const app = apps[st.icon];
-    const ic = app ? appIcon(app, 16) : glyph(st.icon || 'sparkle', 14);
-    const state = st.state === 'run' ? h('span', { class: 'ai-spin' }) : st.state === 'ok' ? glyph('check', 13, 2.6) : st.state === 'undone' ? glyph('rotate-ccw', 12, 2.4) : glyph('x', 12, 2.6);
+    const ic = app ? appIcon(app, 16) : icon(st.icon || 'sparkle', 14);
+    const state = st.state === 'run' ? h('span', { class: 'ai-spin' }) : st.state === 'ok' ? icon('check', 13, 2.6) : st.state === 'undone' ? icon('rotate-ccw', 12, 2.4) : icon('x', 12, 2.6);
     const live = st.target && ((st.target.win && wm.get(st.target.win)) || (st.target.node && vfs.get(st.target.node)));
     // nothing left to undo once the window it acted on is gone (e.g. a sent draft)
     const canUndo = st.state === 'ok' && undos.has(st.id) && !(st.target?.win && !wm.get(st.target.win));

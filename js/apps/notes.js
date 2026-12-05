@@ -118,6 +118,11 @@ class Notes {
     if (!silent) this.show(n.id);
     return n;
   }
+  /** A new note is a new document: its own window (this one is reused while it is a blank new note). */
+  newNoteWindow() {
+    if (this.node?.meta?.fresh && !this.area.value.trim()) { this.area.focus(); return; }
+    this.ctx.open('notes', { new: true });
+  }
   setMeta(patch) {
     const n = this.node;
     if (!n) return;
@@ -128,7 +133,7 @@ class Notes {
     if (!n) return;
     this.flush();
     const c = vfs.create(n.parent, n.name, { kind: 'text', content: n.content, meta: { ...n.meta, pinned: false } });
-    this.show(c.id);
+    this.show(c.id, true);
   }
   async remove() {
     const n = this.node;
@@ -156,7 +161,7 @@ class Notes {
     const n = this.node;
     return [
       { title: 'Note', items: [
-        { label: 'New Note', icon: 'plus', shortcut: 'Alt+N', action: () => this.newNote(), pin: true },
+        { label: 'New Note', icon: 'plus', shortcut: 'Alt+N', action: () => this.newNoteWindow(), pin: true },
         { label: 'New Note in New Window', icon: 'external', action: () => this.ctx.open('notes', { new: true }) },
         { label: n?.meta?.pinned ? 'Unpin' : 'Pin to Top', disabled: !n, action: () => this.setMeta({ pinned: !n.meta.pinned }) },
         { label: 'Duplicate', icon: 'copy', disabled: !n, action: () => this.duplicate() },
@@ -171,7 +176,7 @@ class Notes {
     const list = allNotes().filter(x => !q || (x.content || '').toLowerCase().includes(q));
     const sections = [
       // 1 · always open: all notes and search
-      { title: 'Notes', action: { icon: 'plus', title: 'New note (Alt+N)', action: () => this.newNote() }, fields: [
+      { title: 'Notes', action: { icon: 'plus', title: 'New note (Alt+N)', action: () => this.newNoteWindow() }, fields: [
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search notes', onInput: v => { this.q = v; this.emit(); } },
         { type: 'list', id: 'list', maxRows: 8, empty: q ? 'No notes match' : 'No notes yet',
           items: list.map(x => ({ id: x.id, label: x.id === this.id ? noteTitle({ content: this.area.value }) : noteTitle(x), sub: (x.meta.pinned ? 'Pinned · ' : '') + shortWhen(x.modified) + (snippet(x) ? ' · ' + snippet(x) : ''),

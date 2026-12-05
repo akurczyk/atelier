@@ -2,7 +2,8 @@
 // the card's fields (edited in place in the inspector) and actions live in the inspector.
 // Mail, Messages and Calendar (birthdays) all read from the same address book.
 import { h, toast } from '../core/util.js';
-import { glyph, avatar } from '../core/inspector.js';
+import { icon } from '../core/icons.js';
+import { avatar } from '../core/inspector.js';
 import { people, contact, sortedContacts, avatarOf, addContact, updateContact, removeContact, GROUPS } from './lib/people.js';
 
 const groupOf = id => GROUPS.find(g => g.id === id) || null;
@@ -29,11 +30,11 @@ class Contacts {
     const c = this.c;
     this.ctx.setTitle(c ? c.name : 'Contacts');
     if (!c) { this.root.replaceChildren(h('div', { class: 'note-empty' }, 'No contacts', h('small', null, 'Add one with + in the inspector'))); this.emit(); return; }
-    const row = (ic, label, value, href) => (value ? h('div', { class: 'card-row' }, h('span', { class: 'card-ic' }, glyph(ic, 16)), h('div', null, h('small', null, label), href ? h('a', { href: '#', onclick: e => { e.preventDefault(); href(); } }, value) : h('span', null, value))) : null);
+    const row = (ic, label, value, href) => (value ? h('div', { class: 'card-row' }, h('span', { class: 'card-ic' }, icon(ic, 16)), h('div', null, h('small', null, label), href ? h('a', { href: '#', onclick: e => { e.preventDefault(); href(); } }, value) : h('span', null, value))) : null);
     const a = age(c.birthday), g = groupOf(c.group);
     this.root.replaceChildren(h('article', { class: 'card' },
       h('div', { class: 'card-top' }, avatar(avatarOf(c.name, c.email), 84),
-        h('h1', null, c.name, c.favorite ? h('span', { class: 'card-star', title: 'Favorite' }, glyph('star', 16, 2)) : null),
+        h('h1', null, c.name, c.favorite ? h('span', { class: 'card-star', title: 'Favorite' }, icon('star', 16, 2)) : null),
         c.title || c.company ? h('p', null, [c.title, c.company].filter(Boolean).join(' · ')) : null,
         g ? h('span', { class: 'card-group', style: { '--gc': g.color } }, g.name) : null,
         h('div', { class: 'card-actions' },
@@ -49,11 +50,13 @@ class Contacts {
     this.emit();
   }
   actBtn(ic, label, disabled, fn) {
-    return h('button', { class: 'card-act', disabled, onclick: fn }, h('span', null, glyph(ic, 18)), label);
+    return h('button', { class: 'card-act', disabled, onclick: fn }, h('span', null, icon(ic, 18)), label);
   }
+  /** A new contact is a new card: its own window (unless this window shows no card). */
   newContact() {
+    const own = !!this.c;
     const c = addContact({ group: this.group !== 'all' && this.group !== 'fav' ? this.group : '' });
-    this.show(c.id);
+    this.show(c.id, own);
     setTimeout(() => { const f = document.querySelector('#panel .f-cname input'); f?.focus(); f?.select(); }, 60);
   }
   async remove() {
@@ -81,7 +84,7 @@ class Contacts {
     const c = this.c, q = this.q.trim().toLowerCase();
     const list = sortedContacts().filter(p => (this.group === 'all' || (this.group === 'fav' ? p.favorite : p.group === this.group)) && (!q || [p.name, p.email, p.company, p.phone].join(' ').toLowerCase().includes(q)));
     const sections = [
-      { title: 'Contacts', action: { icon: 'plus', title: 'New contact', action: () => this.newContact() }, fields: [
+      { title: 'Contacts', action: { icon: 'plus', title: 'New contact (new window)', action: () => this.newContact() }, fields: [
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search people', onInput: v => { this.q = v; this.emit(); } },
         { type: 'select', id: 'group', label: 'Show', value: this.group, options: [{ value: 'all', label: 'All Contacts' }, { value: 'fav', label: 'Favorites' }, ...GROUPS.map(g => ({ value: g.id, label: g.name }))], onChange: v => { this.group = v; this.emit(); } },
         { type: 'list', id: 'people', maxRows: 7, empty: 'Nobody matches',

@@ -3,46 +3,24 @@
 // the Launcher grid; apps registered later are NOT added to the Dock — users drag them in.
 // Running apps that aren't pinned still show after the Dock's separator (dock.js).
 // Emits bus 'pins' with the new list on every change.
-//
-// Storage: `dock.pins.v2` = { order }. Migration from the old `dock.pins` ({ order, known },
-// whose default was "every app"): an untouched old default (nothing removed, default order)
-// becomes the curated default; a list the user customised (reordered / removed) is kept as is.
-import { apps, pinned } from './apps.js';
+// Storage: `dock.pins.v2` = { order }.
+import { apps } from './apps.js';
 import { load, save } from './storage.js';
 import { bus } from './bus.js';
 
 const KEY = 'dock.pins.v2';
-const OLD_KEY = 'dock.pins';
 const DEFAULT_PINS = ['files', 'browser', 'mail', 'messages', 'notes', 'music', 'assistant'];
 let order = [];          // stored order; may hold ids of apps that are (temporarily) not registered
 
 const defaults = () => DEFAULT_PINS.filter(id => apps[id]);
 
-/** The old v1 default: every registered app, `pinned` order first. */
-function oldDefaults() {
-  const ids = Object.keys(apps);
-  return [...pinned.filter(id => apps[id]), ...ids.filter(id => !pinned.includes(id))];
-}
-
 const clean = list => list.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i);
-
-function migrate(old) {
-  if (!old || !Array.isArray(old.order)) return defaults();
-  const was = clean(old.order);
-  const known = new Set(Array.isArray(old.known) ? old.known : was);
-  const mine = was.filter(id => apps[id]);
-  const untouched = oldDefaults().filter(id => known.has(id));
-  const same = mine.length === untouched.length && mine.every((id, i) => id === untouched[i]);
-  return same ? defaults() : was;
-}
 
 function persist() { save(KEY, { order }); }
 
 function init() {
   const s = load(KEY, null);
-  if (s && Array.isArray(s.order)) { order = clean(s.order); return; }
-  order = migrate(load(OLD_KEY, null));
-  persist();
+  order = s && Array.isArray(s.order) ? clean(s.order) : defaults();
 }
 
 function changed() { persist(); bus.emit('pins', pins.list()); }

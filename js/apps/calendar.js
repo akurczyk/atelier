@@ -335,6 +335,17 @@ class Calendar {
     setTimeout(() => { const f = document.querySelector('#panel .f-evtitle input'); f?.focus(); f?.select(); }, 60);
     return e;
   }
+  /** Public hook (Companion): add an event on `date` (minutes from midnight) and select it. */
+  addEvent({ date, startMin = 0, endMin = 0, allDay = false, ...fields }) {
+    const e = this.create(date, startMin, endMin, allDay);
+    this.update(e, fields);
+    return e;
+  }
+  /** Public hook (Companion): delete an event by id. */
+  removeEvent(id) {
+    const e = S().events.find(x => x.id === id);
+    if (e) this.remove(e);
+  }
   newEventNow() {
     const n = new Date();
     const m = sameDay(this.date, n) ? Math.min(23 * 60, (n.getHours() + 1) * 60) : 9 * 60;

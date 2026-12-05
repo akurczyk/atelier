@@ -264,8 +264,6 @@ body.overview-open .window::after { content: ""; position: absolute; inset: 0; z
 body.overview-open .window:hover::after { box-shadow: inset 0 0 0 calc(3px / var(--ov-s, 1)) var(--accent); }
 body.overview-open .window.drop-hover { outline: 0; }
 body.overview-open .window.drop-hover::after { box-shadow: inset 0 0 0 calc(4px / var(--ov-s, 1)) var(--accent); background: var(--accent-softer); }
-.window.ov-dragging { transition: none !important; z-index: 99999 !important; }
-.window.ov-dragging::after { box-shadow: 0 0 0 calc(2px / var(--ov-s, 1)) var(--accent) !important; }
 
 /* ---------- Toast ------------------------------------------------------- */
 .toast {

@@ -17,8 +17,6 @@ export const defaults = {
 };
 
 let state = { ...defaults, ...load('settings', {}) };
-// One-time switch to the Tiger desktop picture for settings saved before it existed.
-if (!state.tigerWallpaper) { state.wallpaper = 'tiger'; state.tigerWallpaper = true; save('settings', state); }
 const mq = window.matchMedia('(prefers-color-scheme: dark)');
 mq.addEventListener?.('change', () => state.theme === 'auto' && apply());
 

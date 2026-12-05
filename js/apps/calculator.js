@@ -93,7 +93,9 @@ class Calculator {
   acceptsDrop(p) { return p.type === 'text'; }
   onDrop(p) { this.expr += p.text; this.exprEl.value = this.expr; this.preview(); }
   getMenu() {
-    return [{ title: 'Edit', items: [
+    return [{ title: 'File', items: [
+      { label: 'New Calculator', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('calculator', {}) },
+    ] }, { title: 'Edit', items: [
       { label: 'Copy Result', icon: 'copy', action: () => { const t = this.resEl.textContent.replace(/^= /, ''); navigator.clipboard?.writeText(t).catch(() => {}); toast('Copied ' + t); }, pin: true },
       { label: 'Clear', icon: 'x', action: () => this.press('clear') },
       { label: 'Clear History', icon: 'trash', action: () => { this.history = []; this.ctx.refresh(); this.ctx.persist(); } },

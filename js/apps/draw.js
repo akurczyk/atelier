@@ -2,9 +2,8 @@
 // drawing tools, fill & stroke, text, arrangement, position, layers, canvas — lives in
 // the inspector. Drawings are saved as .svg pictures (viewable everywhere) and keep
 // their shape data in the file's meta, so they stay editable.
-import { h, uid, clamp, rafThrottle, escapeHtml, toast } from '../core/util.js';
+import { h, uid, clamp, rafThrottle, toast } from '../core/util.js';
 import { vfs } from '../core/vfs.js';
-import { bus } from '../core/bus.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const TOOLS = [
@@ -582,4 +581,3 @@ export default {
   defaultSize: { w: 1020, h: 720 },
   create: () => new Draw(),
 };
-export { escapeHtml };

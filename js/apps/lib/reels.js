@@ -517,8 +517,6 @@ export function drawFrame(g, W, H, v, t) {
   sc.draw(g, W, H, t, v.palette, sceneData.get(v.id), v);
   g.restore();
 }
-/** A channel banner / avatar backdrop uses the channel's scene with its first video. */
-export const sceneVideoFor = ch => videosOf(ch.id)[0];
 
 const thumbs = new Map();
 export function thumbnail(v, w = 320, h = 180) {

@@ -1,4 +1,4 @@
-/* App icons & icon styling — owned by the icon work.
+/* App icons & icon styling.
    App icons are self-contained SVG tiles (js/core/appicons.js): a soft squircle with one
    restrained colour per app and a flat white two-tone glyph. CSS only places them and adds
    a whisper of depth (no gloss). */

@@ -535,5 +535,5 @@ function deliver(winId, p) {
 
 // ---------------------------------------------------------------------------
 /** Window layout is deliberately not saved: every load starts with an empty desktop.
- *  Apps still call ctx.persist() after state changes; it's a no-op hook for now. */
+ *  Apps call ctx.persist() after state changes; it is kept as a hook and does nothing. */
 function persist() {}

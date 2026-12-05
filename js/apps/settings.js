@@ -85,6 +85,8 @@ class Settings {
 
   getMenu() {
     return [{ title: 'Settings', items: [
+      { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('settings', { section: this.section }) },
+      '-',
       ...SECTIONS.map(([id, label, ic]) => ({ label, icon: ic, checked: this.section === id, action: () => this.scrollTo(id) })),
       '-',
       { label: 'Restore Default Settings', action: () => settings.reset() },
@@ -92,7 +94,6 @@ class Settings {
   }
 
   getInspector() {
-    const s = settings.all();
     return { scope: 'settings', sections: [
       { title: 'Sections', fields: [{
         type: 'list', id: 'nav',

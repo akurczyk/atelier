@@ -7,7 +7,8 @@
 // avatars in the window). The other side answers (gently, canned) after a delay.
 import { h, toast } from '../core/util.js';
 import { vfs } from '../core/vfs.js';
-import { glyph, avatar } from '../core/inspector.js';
+import { icon } from '../core/icons.js';
+import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
 import { fileToPayload } from '../core/payload.js';
 import { wm } from '../core/wm.js';
@@ -46,8 +47,6 @@ const store = makeStore('messages', () => ({
   ],
 }));
 const D = () => store.data;
-// stores saved before pinning existed: pin the seeded favourites once
-if (!store.data.pins) { store.data.pins = 1; store.data.convs.forEach(c => { if (c.id === 'cv-maya' || c.id === 'cv-fam') c.pinned = true; }); store.commit({ conv: '-' }); }
 const conv = id => D().convs.find(c => c.id === id) || null;
 const lastOf = c => c.msgs[c.msgs.length - 1];
 const titleOf = c => c.title || c.people.map(p => contact(p)?.name || 'Someone').join(', ');
@@ -133,7 +132,7 @@ class Messages {
       if (e.key === 'Enter' && !e.shiftKey && D().settings.enter) { e.preventDefault(); this.send(); }
       else if (e.key === 'Escape' && this.mode === 'conv' && !this.input.value) { e.preventDefault(); this.back(); }
     });
-    this.sendBtn = h('button', { class: 'msg-send', title: 'Send', 'aria-label': 'Send' }, glyph('arrow-up', 16, 2.4));
+    this.sendBtn = h('button', { class: 'msg-send', title: 'Send', 'aria-label': 'Send' }, icon('arrow-up', 16, 2.4));
     this.sendBtn.addEventListener('click', () => this.send());
     this.composer = h('div', { class: 'msg-composer' }, h('div', { class: 'msg-field' }, this.input, this.sendBtn));
     this.root = h('div', { class: 'msgs' }, this.home, this.toBar, this.log, this.composer);
@@ -247,8 +246,8 @@ class Messages {
         h('span', { class: 'mh-main' },
           h('span', { class: 'mh-top' },
             h('span', { class: 'mh-name' }, titleOf(c)),
-            c.people.length > 1 ? h('span', { class: 'mh-ic', title: `${c.people.length + 1} people` }, glyph('users', 13, 2)) : null,
-            c.muted ? h('span', { class: 'mh-ic', title: 'Muted' }, glyph('bell-off', 13, 2)) : null,
+            c.people.length > 1 ? h('span', { class: 'mh-ic', title: `${c.people.length + 1} people` }, icon('users', 13, 2)) : null,
+            c.muted ? h('span', { class: 'mh-ic', title: 'Muted' }, icon('bell-off', 13, 2)) : null,
             h('span', { class: 'mh-when' }, last ? shortWhen(last.t) : '')),
           h('span', { class: 'mh-snip' }, c.draft ? h('em', null, 'Draft: ') : null, c.draft || snippet(last))),
         c.unread ? h('span', { class: 'mh-badge' }, String(c.unread)) : null);
@@ -261,7 +260,7 @@ class Messages {
     const personRow = p => {
       const b = h('button', { class: 'mh-row mh-person' }, h('span', { class: 'mh-dot' }), avatar(avatarOf(p.name, p.email), 44),
         h('span', { class: 'mh-main' }, h('span', { class: 'mh-top' }, h('span', { class: 'mh-name' }, p.name)), h('span', { class: 'mh-snip' }, 'New conversation — opens in a new window')),
-        h('span', { class: 'mh-go' }, glyph('plus', 16, 2)));
+        h('span', { class: 'mh-go' }, icon('plus', 16, 2)));
       b.addEventListener('click', () => this.newConversation([p.id]));
       return b;
     };
@@ -270,7 +269,7 @@ class Messages {
     if (pinned.length) kids.push(h('section', { class: 'mh-pins', 'aria-label': 'Pinned' }, pinned.map(tile)));
     if (rest.length) kids.push(h('section', { class: 'mh-list', 'aria-label': 'Conversations' }, pinned.length ? h('h2', null, 'Conversations') : null, rest.map(row)));
     if (newPeople.length) kids.push(h('section', { class: 'mh-list', 'aria-label': 'People' }, h('h2', null, 'People'), newPeople.map(personRow)));
-    if (!list.length && !newPeople.length) kids.push(h('div', { class: 'msg-empty mh-empty' }, glyph('message-circle', 40, 1.3),
+    if (!list.length && !newPeople.length) kids.push(h('div', { class: 'msg-empty mh-empty' }, icon('message-circle', 40, 1.3),
       all.length ? 'Nothing matches' : 'No conversations', h('small', null, all.length ? 'Try another search or filter in the inspector' : 'Start one with New Conversation in the inspector')));
     this.home.replaceChildren(...kids);
   }
@@ -281,7 +280,7 @@ class Messages {
     this.root.style.setProperty('--msg-fs', '14px');
     const chips = this.draft.map(id => {
       const p = contact(id);
-      const x = h('button', { class: 'mt-x', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}` }, glyph('x', 11, 2.6));
+      const x = h('button', { class: 'mt-x', title: `Remove ${p.name}`, 'aria-label': `Remove ${p.name}` }, icon('x', 11, 2.6));
       x.addEventListener('click', () => this.toggleDraft(id));
       return h('span', { class: 'mt-chip' }, avatar(avatarOf(p.name, p.email), 20), h('span', null, p.name), x);
     });
@@ -343,12 +342,12 @@ class Messages {
     let n = a.id ? vfs.get(a.id) : null;
     if (!n && a.type === 'file') n = vfs.all().find(x => x.name === a.name) || null;
     if (a.type === 'link') {
-      const el = h('a', { class: 'msg-link', href: a.url }, glyph('globe', 18), h('span', null, h('b', null, a.title || a.url), h('small', null, (() => { try { return new URL(a.url).hostname; } catch { return a.url; } })())));
+      const el = h('a', { class: 'msg-link', href: a.url }, icon('globe', 18), h('span', null, h('b', null, a.title || a.url), h('small', null, (() => { try { return new URL(a.url).hostname; } catch { return a.url; } })())));
       el.addEventListener('click', e => { e.preventDefault(); this.ctx.openURL(a.url); });
       dnd.draggable(el, () => ({ type: 'link', url: a.url, title: a.title }));
       return el;
     }
-    const el = h('button', { class: 'msg-file' }, n?.kind === 'image' ? h('img', { src: vfs.imageURL(n), alt: '' }) : h('span', { class: 'mf-ic' }, glyph('file-text', 22)), h('span', { class: 'mf-name' }, a.name || n?.name || 'File'));
+    const el = h('button', { class: 'msg-file' }, n?.kind === 'image' ? h('img', { src: vfs.imageURL(n), alt: '' }) : h('span', { class: 'mf-ic' }, icon('file-text', 22)), h('span', { class: 'mf-name' }, a.name || n?.name || 'File'));
     el.addEventListener('click', () => (n ? this.ctx.openNode(n) : toast('That file is no longer in your files')));
     if (n) dnd.draggable(el, () => fileToPayload(n));
     return el;
@@ -389,6 +388,14 @@ class Messages {
     this.log.scrollTop = this.log.scrollHeight;
     simulateReply(c, m);
   }
+  /** Public hook (Companion): send `text` as if typed; returns the sent message. */
+  sendText(text) {
+    this.input.value = text;
+    this.send();
+    return this.c?.msgs?.[this.c.msgs.length - 1];
+  }
+  /** Public hook (Companion): take a sent message back. */
+  unsend(m) { if (this.c && m) this.set('msgs', this.c.msgs.filter(x => x !== m)); }
   acceptsDrop(p) { return this.mode !== 'list' && ((p.type === 'file' && vfs.get(p.id)?.type === 'file') || p.type === 'link' || p.type === 'text'); }
   onDrop(p) {
     if (this.mode === 'list' || (this.mode === 'new' && !this.draft.length)) return;

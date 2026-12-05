@@ -83,7 +83,6 @@ class Browser {
   }
   serialize() { return { hist: this.hist.slice(-30), idx: Math.min(this.idx, 29), zoom: this.zoom, url: this.url }; }
   get url() { return this.hist[this.idx] || START; }
-  displayURL() { return this.url === START ? '' : this.url; }
 
   navigate(raw) {
     const url = normalizeURL(raw);

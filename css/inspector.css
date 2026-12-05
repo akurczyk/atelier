@@ -110,7 +110,6 @@ input[type=number]::-webkit-inner-spin-button { opacity: .5; }
 .li:hover .li-acts { opacity: 1; }
 .li .li-acts span { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--fg-3); }
 .li .li-acts span:hover { background: var(--hover); color: var(--fg); }
-.li .li-check { color: var(--accent); }
 
 /* Info rows */
 .info { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; font-size: var(--fs-sm); }

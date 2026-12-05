@@ -100,6 +100,8 @@ class Viewer {
     const has = !!this.node;
     return [
       { title: 'File', items: [
+        { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', disabled: !has, action: () => this.ctx.open('viewer', { id: this.id }) },
+        '-',
         { label: 'Show in Files', icon: 'folder', disabled: !has, action: () => this.ctx.open('files', { id: this.node.parent }) },
         { label: 'Insert into New Document', icon: 'file-plus', disabled: !has, action: () => { const w = this.ctx.open('editor', {}); w?.inst.insertPayload(fileToPayload(this.node)); } },
       ] },

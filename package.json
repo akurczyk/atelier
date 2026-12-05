@@ -2,6 +2,7 @@
   "name": "document-oriented-gui",
   "private": true,
   "description": "Atelier — a document-centric desktop GUI prototype (vanilla ES modules, no build step).",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "serve": "python3 tools/serve.py 8000",

@@ -9,7 +9,7 @@ import { settings } from './settings.js';
 import { wallpapers, wallpaperThumb } from './wallpapers.js';
 import { renderForm } from './inspector.js';
 import { initClock } from './clock.js';
-import { showMenu, showPopover, closePopover, isPopoverOpen } from './popover.js';
+import { showMenu, closePopover, isPopoverOpen } from './popover.js';
 
 let root, badge, titleEl, subEl, menubar, quick, insp;
 let openMenuIdx = -1;

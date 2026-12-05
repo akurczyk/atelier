@@ -4,7 +4,6 @@
 import { load, saveLater } from '../../core/storage.js';
 import { bus } from '../../core/bus.js';
 import { uid } from '../../core/util.js';
-import { iconMarkup } from '../../core/icons.js';
 
 export function makeStore(key, seed, version = 1) {
   let data = load(key, null);
@@ -19,10 +18,6 @@ export function makeStore(key, seed, version = 1) {
 }
 
 export const newId = p => uid(p);
-
-/** An icons.js glyph if it exists, otherwise a fallback name (for app icons and menus). */
-const MISSING = iconMarkup('\u0000none');
-export const lineIcon = (want, fallback) => (iconMarkup(want) !== MISSING ? want : fallback);
 
 // ---- dates ----------------------------------------------------------------
 export const pad = n => String(n).padStart(2, '0');

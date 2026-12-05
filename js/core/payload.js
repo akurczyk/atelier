@@ -27,12 +27,4 @@ export function payloadIcon(p, size = 18) {
   return icon('type', size);
 }
 
-export function samePayload(a, b) {
-  if (a.type !== b.type) return false;
-  if (a.type === 'file') return a.id === b.id;
-  if (a.type === 'link') return a.url === b.url;
-  if (a.type === 'app') return a.id === b.id;
-  return a.text === b.text;
-}
-
 export function fileToPayload(n) { return { type: 'file', id: n.id, name: n.name, kind: n.kind }; }

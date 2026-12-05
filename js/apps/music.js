@@ -8,7 +8,7 @@
 // One global player is shared by all Music windows; closing the window that started playback
 // stops it. Drag songs, albums or playlists onto one of your playlist windows to add them.
 import { h, rafThrottle, toast } from '../core/util.js';
-import { glyph } from '../core/inspector.js';
+import { icon } from '../core/icons.js';
 import { dnd } from '../core/dnd.js';
 import { player, EQ_PRESETS } from './lib/synth.js';
 import {
@@ -295,7 +295,7 @@ class Music {
     const kind = c.liked || c.user ? 'Your Playlist' : c.mix ? 'Made for You' : 'Playlist';
     const nodes = [this.docHead({ id, kind, title: c.title, desc: c.desc, facts: `${c.owner} · ${songs(c.tracks.length)}${c.tracks.length ? ', ' + this.totalMin(c.tracks) : ''}` })];
     if (c.tracks.length) nodes.push(this.trackList(c.tracks, { src: id, thumbs: true, album: true, editable: editable ? id : null }));
-    else nodes.push(h('div', { class: 'mu-empty mu-dropzone' }, glyph('list-music', 30, 1.5),
+    else nodes.push(h('div', { class: 'mu-empty mu-dropzone' }, icon('list-music', 30, 1.5),
       h('strong', null, c.liked ? 'Songs you like appear here' : 'Let’s find something for your playlist'),
       h('span', null, c.liked ? 'Select a song and choose ♥ Like in the inspector — or drag songs here.' : 'Search in the inspector, then drag songs, albums or playlists onto this window — or select a song anywhere and use Add to.')));
     if (editable && c.tracks.length) nodes.push(h('div', { class: 'mu-foot' }, 'Drag songs to reorder them. Drop songs, albums or playlists here to add them.'));

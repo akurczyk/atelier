@@ -4,7 +4,8 @@
 // Double-click a message: read it in this window (Alt: in a new window).
 import { h, toast } from '../core/util.js';
 import { vfs } from '../core/vfs.js';
-import { glyph, avatar } from '../core/inspector.js';
+import { icon } from '../core/icons.js';
+import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
 import { fileToPayload } from '../core/payload.js';
 import { mail, BOXES, POOL, REPLIES } from './lib/mailstore.js';
@@ -107,8 +108,8 @@ class Mail {
         avatar(avFor(m), 34),
         h('div', { class: 'mrow-main' },
           h('div', { class: 'mrow-top' }, h('span', { class: 'mrow-from' }, who(m)),
-            m.flagged ? h('span', { class: 'mrow-flag' }, glyph('flag', 13, 2)) : null,
-            m.attachments.length ? h('span', { class: 'mrow-clip' }, glyph('paperclip', 13, 2)) : null,
+            m.flagged ? h('span', { class: 'mrow-flag' }, icon('flag', 13, 2)) : null,
+            m.attachments.length ? h('span', { class: 'mrow-clip' }, icon('paperclip', 13, 2)) : null,
             h('span', { class: 'mrow-date' }, shortWhen(m.date))),
           h('div', { class: 'mrow-subj' }, m.subject || '(no subject)'),
           lines ? h('div', { class: 'mrow-prev', style: { WebkitLineClamp: lines } }, preview(m.body, 220)) : null));
@@ -120,14 +121,14 @@ class Mail {
     this.root.className = 'mail mail-box';
     this.root.replaceChildren(
       h('header', { class: 'mail-head' }, h('h1', null, boxName(this.box)), h('p', null, sub)),
-      rows.length ? h('div', { class: 'mlist' }, rows) : h('div', { class: 'mail-empty' }, glyph('mailbox', 40, 1.3), this.q || this.filter !== 'all' ? 'No messages match' : 'No messages'));
+      rows.length ? h('div', { class: 'mlist' }, rows) : h('div', { class: 'mail-empty' }, icon('mailbox', 40, 1.3), this.q || this.filter !== 'all' ? 'No messages match' : 'No messages'));
   }
   renderMessage(m) {
     if (!m) return this.renderBox();
     this.ctx.setTitle(m.subject || '(no subject)');
     const fromC = byEmail(m.from.email);
     const atts = m.attachments.map((a, i) => {
-      const chip = h('button', { class: 'att-chip', title: 'Open — or drag onto a folder or window' }, glyph(a.kind === 'image' ? 'image' : 'paperclip', 15), h('span', null, a.name));
+      const chip = h('button', { class: 'att-chip', title: 'Open — or drag onto a folder or window' }, icon(a.kind === 'image' ? 'image' : 'paperclip', 15), h('span', null, a.name));
       chip.addEventListener('click', () => this.openAttachment(m, i));
       dnd.draggable(chip, () => { const n = this.saveAttachment(m, i); return n ? fileToPayload(n) : null; });
       return chip;
@@ -139,7 +140,7 @@ class Mail {
         h('div', { class: 'mail-meta-tx' },
           h('div', { class: 'mail-from' }, h('b', null, nameFor(m.from)), h('span', null, ` <${m.from.email}>`), fromC ? null : null),
           h('div', { class: 'mail-to' }, 'To ' + m.to.map(nameFor).join(', ') + (m.cc?.length ? ' · Cc ' + m.cc.map(nameFor).join(', ') : ''))),
-        h('div', { class: 'mail-date' }, longWhen(m.date), m.flagged ? h('span', { class: 'mrow-flag' }, glyph('flag', 14, 2)) : null)),
+        h('div', { class: 'mail-date' }, longWhen(m.date), m.flagged ? h('span', { class: 'mrow-flag' }, icon('flag', 14, 2)) : null)),
       h('div', { class: 'mail-body' }, ...m.body.split(/\n{2,}/).map(p => (/^>/.test(p) ? h('blockquote', null, p.replace(/^> ?/gm, '')) : h('p', null, p)))),
       atts.length ? h('div', { class: 'mail-atts' }, atts) : null));
   }
@@ -291,8 +292,8 @@ class Mail {
   }
   renderAttachments() {
     const c = this.compose;
-    this.attEl.replaceChildren(...c.attachments.map((a, i) => h('span', { class: 'att-chip' }, glyph(a.kind === 'image' ? 'image' : 'paperclip', 15), h('span', null, a.name),
-      h('button', { class: 'att-x', title: 'Remove', onclick: () => { c.attachments.splice(i, 1); this.touch(); this.renderAttachments(); this.emit(); } }, glyph('x', 12, 2.4)))));
+    this.attEl.replaceChildren(...c.attachments.map((a, i) => h('span', { class: 'att-chip' }, icon(a.kind === 'image' ? 'image' : 'paperclip', 15), h('span', null, a.name),
+      h('button', { class: 'att-x', title: 'Remove', onclick: () => { c.attachments.splice(i, 1); this.touch(); this.renderAttachments(); this.emit(); } }, icon('x', 12, 2.4)))));
   }
   touch(retitle = false) {
     this.dirty = true;
@@ -338,9 +339,9 @@ class Mail {
     scheduleReplies(m);
     this.ctx.close();
   }
-  async discard() {
+  async discard({ ask = true } = {}) {
     const c = this.compose;
-    if ((c.body.trim() || c.subject.trim()) && !(await this.ctx.confirm({ title: 'Discard this message?', message: 'The draft will be deleted.', ok: 'Discard', danger: true }))) return;
+    if (ask && (c.body.trim() || c.subject.trim()) && !(await this.ctx.confirm({ title: 'Discard this message?', message: 'The draft will be deleted.', ok: 'Discard', danger: true }))) return;
     clearTimeout(this.draftT);
     if (c.id) { D().messages = D().messages.filter(x => x.id !== c.id); mail.commit({}); }
     this.dirty = false;
@@ -363,7 +364,7 @@ class Mail {
     const files = vfs.all().filter(n => n.type !== 'dir').sort((a, b) => b.modified - a.modified);
     let chosen = null;
     const list = h('div', { class: 'sheet-list' }, files.map(n => {
-      const b = h('button', null, glyph(n.kind === 'image' ? 'image' : n.kind === 'link' ? 'link' : 'file-text', 16), h('span', null, n.name), h('small', null, vfs.pathOf(n.parent)));
+      const b = h('button', null, icon(n.kind === 'image' ? 'image' : n.kind === 'link' ? 'link' : 'file-text', 16), h('span', null, n.name), h('small', null, vfs.pathOf(n.parent)));
       b.addEventListener('click', () => { chosen = n; list.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); });
       b.addEventListener('dblclick', () => list.closest('.sheet').querySelector('.btn.primary').click());
       return b;

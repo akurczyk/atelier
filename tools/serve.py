@@ -1,5 +1,5 @@
 # Static server for the prototype that disables browser caching, so a normal reload
-# always picks up the latest JS/CSS while agents keep editing files.
+# always picks up the latest JS/CSS during development.
 import http.server, sys
 class H(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
