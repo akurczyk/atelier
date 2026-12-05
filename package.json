@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "serve": "python3 tools/serve.py 8000",
-    "shot": "node tools/shot.mjs"
+    "shot": "node tools/shot.mjs",
+    "check": "node tools/check.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.48.0"

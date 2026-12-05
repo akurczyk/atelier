@@ -1,0 +1,36 @@
+# GitLab CI for Atelier: a browser smoke test of every app.
+#
+# Atelier has no build step, so CI only serves the folder and runs tools/check.mjs, which opens
+# each registered app in headless Chromium, exercises the states every app shares (render, menus,
+# inspector, right-click, minimize/restore, All Windows, light/dark) and fails on any console
+# error or page error.
+#
+# The image is Microsoft's Playwright image; its tag must match the playwright-core version in
+# package-lock.json so the bundled Chromium in the image is the one playwright-core expects.
+# check.mjs is told to use that Chromium (--browser=chromium) because Google Chrome isn't installed.
+# Screenshots of every app are kept as job artifacts for a week.
+
+stages:
+  - test
+
+check:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  variables:
+    npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+  script:
+    - command -v python3 || (apt-get update -qq && apt-get install -y -qq --no-install-recommends python3)
+    - npm ci
+    - python3 tools/serve.py 8000 > /dev/null 2>&1 &
+    # wait until the dev server answers (at most ~10 s)
+    - node -e "(async()=>{for(let i=0;i<50;i++){try{if((await fetch('http://localhost:8000/')).ok)return}catch{}await new Promise(r=>setTimeout(r,200))}process.exit(1)})()"
+    - node tools/check.mjs --browser=chromium --shots=check-shots
+    - node tools/check.mjs --browser=chromium --dark
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths: [check-shots/]

@@ -276,6 +276,21 @@ and `synth.js`, Watch uses `reels.js`, the App Store `store-catalog.js`.
   click inside the page, that viewer has the keyboard, and Preview can't follow your scrolling.
 - Tested in Chrome; Safari and Firefox should work but weren't tested.
 
+## Offline / install (PWA)
+
+Atelier ships a web app manifest and a service worker (`sw.js`), so it can be installed and works
+offline after one online visit. During development the service worker stays off: on `localhost` /
+`127.0.0.1` it is not registered (and any earlier registration is removed) unless you open
+`http://localhost:8000/?sw=1`; that choice is remembered and `?sw=0` turns it off again. On any other
+host it is always on. Bump `VERSION` in `sw.js` to force a full re-cache after a deploy.
+
+## Checks
+
+`npm run check` (`tools/check.mjs`) boots Atelier, opens every app in a fresh browser context, calls
+its menu, inspector and hooks, right-clicks it, minimizes, opens All Windows, switches the theme and
+reports console errors per app (`--app=a,b`, `--dark`, `--shots=dir`, `--json`). GitLab CI runs it
+(`.gitlab-ci.yml`). `docs/architecture.md` explains the module layers for contributors.
+
 ## Licence
 
 Atelier is free software under the GNU General Public License, version 3 or later (`LICENSE`).

@@ -13,6 +13,7 @@ import { isPopoverOpen } from './core/popover.js';
 import { load, save } from './core/storage.js';
 import { WELCOME_PDF } from './apps/viewer.js';
 import { mountApplications } from './core/appmount.js';
+import './core/pwa.js'; // service worker (offline + installable); off on localhost unless ?sw=1
 
 applySettings();
 await vfs.init(); // IndexedDB: one read, usually a few milliseconds
