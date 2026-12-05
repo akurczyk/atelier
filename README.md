@@ -3,7 +3,25 @@
 A browser-simulated desktop. **Document-centric**: every page, folder, conversation, song list or
 video is its own window — **no tabs**, and **no toolbars inside windows**. Windows show content;
 every command lives in one system-wide **inspector** on the left panel, whose content follows the
-active window and its selection. The desktop starts empty on every load.
+active window and its selection. On start the desktop shows a single window: the welcome
+document (`Home/Documents/Atelier.pdf`, opened in Preview), which explains the idea, its history
+from the Xerox Star through the Lisa and NeXTSTEP, and the interface. Turn it off in Settings →
+Startup.
+
+**Everything is a document**, as on the Xerox Star: contacts, calendar events, mail, conversations,
+bookmarks and stationery are ordinary, human-readable files you can browse in Files, `cat` in the
+Terminal, drag, rename and delete:
+
+| Folder | Files |
+|---|---|
+| `Home/Contacts` | one vCard (`.vcf`) per person |
+| `Home/Calendar/<calendar>` | one iCalendar event (`.ics`) per event; a calendar is a folder |
+| `Home/Mail/<mailbox>` | one message (`.eml`) per mail; a mailbox is a folder |
+| `Home/Messages` | one transcript (`.chat`) per conversation |
+| `Home/Bookmarks` | the Browser's bookmarks as `.url` links |
+| `Home/Stationery` | templates; *New* in Files tears off a copy |
+
+Only the fictional streaming catalogs (Music, Watch, App Store) live outside the file system.
 
 Every inspector is ordered in three tiers:
 
@@ -91,9 +109,14 @@ Find & Replace (highlighted matches), Word Goal (progress bar), Document (page w
 home/bookmark, URL field with a grip to drag the link), Bookmarks; collapsed History, Recently
 Closed (reopens a window with its back history), Page Info, Text Size.
 
-**Image Viewer** — the picture. Inspector: Browse (previous/next, slideshow, zoom), Rotate;
-collapsed Slideshow (interval, full screen), Adjust (brightness, contrast, saturation, hue — saved
-with the file), Info (name, tags).
+**Preview** (`viewer`) — pictures and PDF documents. For a PDF: Document (pages, zoom, fit,
+Contents from the PDF's bookmarks), Share (drag the file, open in a browser tab, show in Files,
+mail it); collapsed Info. For a picture: Browse (previous/next, slideshow, zoom), Rotate; collapsed
+Slideshow, Adjust (brightness, contrast, saturation, hue — saved with the file), Info.
+
+**App Store** (`store`) — a catalog of fictional apps: Today, Categories, Top Charts, app pages
+with screenshots, reviews and version history. Nothing can be installed: *Get* explains that and
+adds the app to your Wish List. Drag an app onto Mail, Messages or Notes as a link.
 
 **Draw** — a vector editor; the window is only the artboard. Tools: select, rectangle, ellipse,
 line, star/polygon, pen, text (`V R O L S P T`). Inspector: tools, then New Shapes style or the
@@ -190,7 +213,7 @@ have none (Dock or hot corners).
 | | `Alt+F`, `Alt+G` | Find, find next |
 | Web Browser | `Mod+L`, `Mod+[`/`]`, `Alt+R`, `Alt+Shift+H` | Address, back/forward, reload, start page |
 | | `Mod+D`, `Mod+=`/`-`/`0`, `Alt+Shift+T` | Bookmark, zoom, reopen closed window |
-| Image Viewer | `←` `→`, `Alt+P`, `Mod+[`/`]`, `Mod+=`/`-`/`0` | Previous/next, slideshow, rotate, zoom |
+| Preview | `←` `→`, `Alt+P`, `Mod+[`/`]`, `Mod+=`/`-`/`0` | Previous/next, slideshow, rotate, zoom |
 | Draw | `V R O L S P T`, `Mod+D`, `⌫` | Tools, duplicate, delete |
 | | `Mod+[`/`]`, `Mod+Shift+[`/`]`, `Mod+Z`/`Mod+Shift+Z` | Backward/forward, back/front, undo/redo |
 | Terminal | `Tab`, `↑` `↓`, `Mod+K` or `Ctrl+L`, `Mod+=`/`-` | Complete, history, clear, text size |
@@ -220,10 +243,15 @@ rendered only by `js/core/inspector.js`. Field types: `text, textarea, number, s
 select, segmented, buttons, list, info, preview, tags, gallery, note`, and the newer `date, time,
 calendar` (month navigator) and `progress`. List items can carry `avatar`, `badge`, `strong`,
 `color`, `icon` and per-item `actions`; list actions receive the click event (for Alt-click). If
-the form rebuilds while a text field has focus, the field keeps its focus and caret. `glyph(name)`
-and `avatar()` from inspector.js draw icons. The personal-data apps keep data in small persisted
-stores (`apps/lib/store.js`, `people.js`, `mailstore.js`) that announce changes on the bus; Music
-uses `music-catalog.js`, `music-library.js` and `synth.js`, Watch uses `reels.js`.
+the form rebuilds while a text field has focus, the field keeps its focus and caret. Line icons
+come from `icon()` in `js/core/icons.js`; `avatar()` from inspector.js draws initials avatars.
+
+The personal-data apps read and write files: `people.js` + `vcard.js` (contacts), `calstore.js` +
+`ical.js` (calendar), `mailstore.js` + `eml.js` (mail), `chatfile.js` (messages). An app folder is
+registered with `vfs.registerFolder({ id, name, fill })` and seeded on a fresh file system; files of
+a kind open in their app through `appForNode` (js/core/apps.js) as `wm.open(app, { id })`. Small
+preferences stay in `apps/lib/store.js` stores. Music uses `music-catalog.js`, `music-library.js`
+and `synth.js`, Watch uses `reels.js`, the App Store `store-catalog.js`.
 
 ## Known limitations
 
@@ -232,7 +260,7 @@ uses `music-catalog.js`, `music-library.js` and `synth.js`, Watch uses `reels.js
   matching, not AI.
 - Music is synthesized live with Web Audio (every song is generated, no audio files); Watch videos
   are procedural canvas scenes with a generated soundtrack. Nothing is streamed.
-- Windows are **not restored after a reload** — the desktop always starts empty. Files, settings,
+- Windows are **not restored after a reload** — the desktop starts with only the welcome document. Files, settings,
   pins and app data live in `localStorage` (~5 MB); no real file import (Draw can export).
 - **iframe limits**: many big sites (Google, GitHub, YouTube…) refuse to be framed; the browser
   shows a fallback for a known list, others render blank. Links inside a cross-origin page
@@ -243,4 +271,13 @@ uses `music-catalog.js`, `music-library.js` and `synth.js`, Watch uses `reels.js
 - Dock and minimized-window thumbnails are static DOM clones (iframes show a placeholder); All
   Windows scales the live windows.
 - `⌘/Ctrl+W/N/T` are reserved by the host browser, which is why window commands use `Alt`.
+- Preview shows PDFs with the browser's built-in PDF viewer (its own toolbar hidden); once you
+  click inside the page, that viewer has the keyboard, and Preview can't follow your scrolling.
 - Tested in Chrome; Safari and Firefox should work but weren't tested.
+
+## Licence
+
+Atelier is free software under the GNU General Public License, version 3 or later (`LICENSE`).
+The default desktop picture is not covered by the GPL, and the line icons derive from Lucide (ISC);
+see `NOTICE.md`. `IDEAS.md` collects ideas for where to take it next. The welcome PDF is built by
+`node tools/makedoc.mjs` from `tools/doc/`.

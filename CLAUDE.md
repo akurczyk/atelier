@@ -18,10 +18,13 @@ simplified and all their data is fake. See README.md for the user-facing tour.
   - `await page.evaluate(async () => (await import('/js/core/wm.js')).wm.open('mail', {}))`
   - `(await import('/js/core/settings.js')).settings.set('theme', 'dark')`
   - Dock buttons: `#dock .dock-sys[aria-label="Launcher"]`, `[aria-label="All Windows"]`.
-- Each Playwright context starts with empty localStorage, so you get fresh seed data. The desktop
-  always starts with no windows.
+- Each Playwright context starts with empty localStorage, so you get fresh seed data. On start
+  the desktop shows one window: the welcome document `Home/Documents/Atelier.pdf` in Preview
+  (Settings → Startup). In scenarios close it with `wm.list().forEach(w => wm.close(w.id))`, or
+  preset `localStorage['atelier.v1.settings'] = '{"welcomeAtStartup":false}'` via addInitScript.
+- The welcome PDF is generated: `node tools/makedoc.mjs [--no-shots]` (sources in `tools/doc/`).
 
-## Design rules (agreed with the user; keep them)
+## Design rules (keep them)
 
 1. **Document-centric.** Every document, folder, page, conversation, album or video is its own
    window. No tabs.
@@ -44,7 +47,7 @@ simplified and all their data is fake. See README.md for the user-facing tour.
    - Minimize flies the window into the Dock.
 6. **Dock** (right edge, vertically centred, only as tall as its content):
    - Order: Launcher, All Windows, pinned apps, running unpinned apps, minimized windows.
-   - The default pins are a small curated set (`js/core/pins.js`). The user pins and unpins by
+   - The default pins are a small curated set (`js/core/pins.js`). Pins are added and removed by
      dragging, including from the Launcher grid while the Launcher is open.
 7. **Visual style.**
    - Light, translucent materials and soft shadows; no skeuomorphism.
@@ -54,11 +57,17 @@ simplified and all their data is fake. See README.md for the user-facing tour.
      `prefers-reduced-motion`.
 8. The **clock and logo** (a user on a document) sit on the wallpaper at the bottom-left, above
    windows. They get a thin dark outline when what's behind them is light (`js/core/clock.js`).
+9. **Everything is a document** (the Xerox Star idea). Personal data live as ordinary files in
+   the virtual file system, readable as text: contacts `Home/Contacts/*.vcf`, events
+   `Home/Calendar/<calendar>/*.ics`, mail `Home/Mail/<mailbox>/*.eml`, conversations
+   `Home/Messages/*.chat`, bookmarks `Home/Bookmarks/*.url`, templates `Home/Stationery`.
+   Apps register their folder with `vfs.registerFolder` and open a file passed as `params.id`.
+   Fake streaming catalogs (Music, Watch, App Store) are the exception.
 
 ## Architecture map
 
 - `index.html` loads the CSS files (tokens, shell, window, inspector, apps, launcher, icons, dock,
-  music, video, assistant) and `js/main.js`.
+  music, video, assistant, preview, store) and `js/main.js`.
 - `js/core/`:
   - `wm.js`: windows, focus, snap, minimize, colors. `makeCtx` is the API apps get.
   - `panel.js`: menus, quick actions, inspector host.
@@ -75,7 +84,10 @@ simplified and all their data is fake. See README.md for the user-facing tour.
   - `bus.js`: the event bus.
   - `icons.js`: line icons. `appicons.js`: app icons via `appIcon(app, size)`.
 - `js/apps/`: one module per app. Shared stores and engines live in `js/apps/lib/`:
-  - `store.js`, `people.js`, `mailstore.js`: personal-data stores;
+  - `store.js` (small persisted stores), `people.js` + `vcard.js` (contacts), `calstore.js` +
+    `ical.js` (calendar), `mailstore.js` + `eml.js` (mail), `chatfile.js` (conversations): the
+    personal-data layers over the files;
+  - `store-catalog.js`: the App Store's fictional catalog;
   - `synth.js`, `music-catalog.js`, `music-library.js`: the generated music;
   - `reels.js`: the generated videos;
   - `brain.js`: Companion's intent parser.
@@ -101,10 +113,9 @@ simplified and all their data is fake. See README.md for the user-facing tour.
 - When verifying, also check the All Windows overview and minimized Dock thumbnails. They clone or
   scale real windows, so window CSS changes show up there.
 - Known gotchas:
-  - Companion reaches into other apps' window instances. Prefer adding public hooks (e.g. calendar
-    `addEvent`, messages `send`, mail `sendMessage`) over more instance poking.
+  - Companion reaches into other apps' window instances. Use the public hooks (calendar
+    `addEvent`/`removeEvent`, messages `sendText`/`unsend`, mail `send`/`discard({ ask })`) and add
+    new ones rather than poking at instance internals.
   - Windows aren't persisted, by design.
   - Many websites refuse to be shown in iframes.
-- The user likes iterating with screenshots and short summaries. For large or multi-part requests
-  they prefer parallel **subagents** with clearly separated file ownership, to keep the main
-  context small.
+- For large or multi-part changes, split the work by clearly separated file ownership.

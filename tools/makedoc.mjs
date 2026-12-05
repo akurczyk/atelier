@@ -90,6 +90,8 @@ async function capture() {
     let ok = false;
     for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+      // Screenshots start from an empty desktop: no welcome document.
+      await ctx.addInitScript(() => localStorage.setItem('atelier.v1.settings', JSON.stringify({ welcomeAtStartup: false })));
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
