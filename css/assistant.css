@@ -76,14 +76,14 @@
 .ai-x:hover { background: var(--hover); color: var(--fg); }
 
 /* composer */
-.ai-composer { flex: none; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.ai-composer { flex: none; padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
 .ai-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .ai-pills[hidden] { display: none; }
-.ai-field { display: flex; align-items: flex-end; gap: 6px; border-radius: 20px; padding: 4px 4px 4px 14px; background: var(--bg-window); box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow var(--dur-fast); }
-.ai-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--ai), 0 0 0 3px var(--ai-soft); }
-.ai-input { flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--fg); font: inherit; font-size: var(--fs-md); line-height: 1.4; padding: 6px 0; max-height: 140px; }
+.ai-field { display: flex; align-items: flex-end; gap: 8px; border-radius: 21px; padding: 5px 5px 5px 15px; background: var(--bg-window); border: 1px solid var(--line-strong); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.ai-field:focus-within { border-color: var(--ai); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ai) 18%, transparent); }
+.ai-input { flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--fg); font: inherit; font-size: var(--fs-md); line-height: 1.4; padding: 4px 0; max-height: 140px; }
 .ai-input::placeholder { color: var(--fg-3); }
-.ai-send { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 0; background: var(--ai); color: #fff; display: grid; place-items: center; transition: transform var(--dur-fast), background var(--dur-fast); }
+.ai-send { width: 28px; height: 28px; flex: none; border-radius: 50%; border: 0; background: var(--ai); color: #fff; display: grid; place-items: center; transition: transform var(--dur-fast), background var(--dur-fast); }
 .ai-send:active { transform: scale(.92); }
 .ai-send.stop { background: var(--fg-2); }
-.win-body.app-assistant.drop-hover .ai-field { box-shadow: inset 0 0 0 2px var(--ai), 0 0 0 4px var(--ai-soft); }
+.win-body.app-assistant.drop-hover .ai-field { border-color: var(--ai); box-shadow: 0 0 0 3px var(--ai-soft); }

@@ -6,11 +6,13 @@
 // Field types: text, textarea, number, slider, color, toggle, select, segmented,
 //              buttons, list, info, preview, tags, gallery, note,
 //              date, time, calendar (month navigator), progress.
-// List items may carry { avatar: {text, color}, badge, strong } besides icon/color/sub.
+// List items may carry { avatar: {text, color}, badge, strong, menu } besides icon/color/sub; a list with
+// `multi: true, onSelectMany(ids, e)` supports Mod-click (toggle) and Shift-click (range) selection.
 // If a structural change rebuilds the form while a text field has focus, the focus
 // (and caret) moves to the rebuilt field with the same id, so search-as-you-type works.
 // Re-rendering with the same structure only updates values (keeps focus & drag state).
-import { h } from './util.js';
+import { h, modDown } from './util.js';
+import { showMenu } from './popover.js';
 import { icon } from './icons.js';
 import { dnd } from './dnd.js';
 import { load, save } from './storage.js';
@@ -269,7 +271,31 @@ function build(f) {
           badge,
           acts.length ? h('span', { class: 'li-acts' }, acts) : null);
         if (!f.focusable) keepFocusOnClick(el);
-        el.addEventListener('click', e => { const cur = b.def.items[i]; cur?.action ? cur.action(e) : b.def.onSelect?.(cur, e); });
+        el.addEventListener('click', e => {
+          const d = b.def, cur = d.items[i];
+          // multi: Mod-click toggles an item, Shift-click selects a range → onSelectMany(ids, e)
+          if (d.multi && d.onSelectMany && cur && (modDown(e) || e.shiftKey)) {
+            const ids = d.items.map(x => x.id ?? x.label);
+            const on = new Set(d.items.filter(x => x.active).map(x => x.id ?? x.label));
+            const id = ids[i];
+            if (e.shiftKey && b.anchor != null && ids.includes(b.anchor)) {
+              const a = ids.indexOf(b.anchor);
+              ids.slice(Math.min(a, i), Math.max(a, i) + 1).forEach(x => on.add(x));
+            } else { on.has(id) ? on.delete(id) : on.add(id); b.anchor = id; }
+            d.onSelectMany([...on], e);
+            return;
+          }
+          b.anchor = cur ? (cur.id ?? cur.label) : null;
+          cur?.action ? cur.action(e) : d.onSelect?.(cur, e);
+        });
+        // per-item right-click menu: item.menu = [menu items] or () => [menu items]
+        el.addEventListener('contextmenu', e => {
+          const it = b.def.items[i];
+          const m = typeof it?.menu === 'function' ? it.menu(e) : it?.menu;
+          if (!m?.length) return;
+          e.preventDefault();
+          showMenu({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 }, m);
+        });
         return el;
       });
       const mark = d => els.forEach((el, i) => {

@@ -93,6 +93,17 @@ simplified and all their data is fake. See README.md for the user-facing tour.
    the inspector's controls (no button bars in windows) and the inspector does not repeat
    information the window already shows, unless it is the selection's editable form.
 
+10. **Right-click menus everywhere.** Every object you can select offers a context menu at the
+    pointer: the app instance implements `getContextMenu(event)` (js/core/contextmenu.js shows it;
+    items as in menus), inspector list items take `menu`, shell elements use `contextMenu(el, fn)`.
+    Context menus are the one place where commands MAY repeat the inspector and the menus.
+    Text fields keep the browser's menu.
+11. **Multiple selection.** Wherever a window shows a list or grid of objects: click selects,
+    Mod-click toggles, Shift-click extends, dragging on empty space draws a selection rectangle
+    (and never selects page text). Inspector lists of objects use `multi: true` +
+    `onSelectMany(ids)`. With several items selected the inspector shows an "N Selected" section
+    with the actions that apply to all of them (and drag/drop moves them together).
+
 ## Architecture map
 
 - `index.html` loads the CSS files (tokens, shell, window, inspector, apps, launcher, icons, dock,

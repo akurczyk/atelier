@@ -9,6 +9,7 @@ import { settings } from './settings.js';
 import { wallpapers, wallpaperThumb } from './wallpapers.js';
 import { renderForm } from './inspector.js';
 import { showMenu, closePopover, isPopoverOpen } from './popover.js';
+import { initContextMenus } from './contextmenu.js';
 
 let root, badge, titleEl, subEl, menubar, quick, insp;
 let openMenuIdx = -1;
@@ -28,6 +29,7 @@ export const panel = {
       h('div', { class: 'panel-divider' }),
       h('div', { class: 'panel-scroll' }, insp),
     );
+    initContextMenus();
     const refresh = rafThrottle(render);
     ['wm:focus', 'wm:title', 'wm:change', 'settings', 'panel:refresh', 'wm:mode'].forEach(t => bus.on(t, refresh));
     render();
@@ -153,7 +155,7 @@ function desktopInspector() {
         title: 'Desktop Picture', collapsed: true,
         fields: [{
           type: 'gallery', id: 'wp', value: settings.get('wallpaper'),
-          options: Object.entries(wallpapers).map(([id, w]) => ({ value: id, label: w.name, css: wallpaperThumb(id, settings.get('wallpaperColor')) })),
+          options: Object.entries(wallpapers).map(([id, w]) => ({ value: id, label: w.name, css: wallpaperThumb(id, settings.get('wallpaperColor'), settings.resolvedTheme()) })),
           onChange: v => settings.set('wallpaper', v),
         }, { type: 'buttons', id: 'wpmore', grow: true, buttons: [{ label: 'More in Settings…', icon: 'settings', action: () => wm.open('settings', { section: 'wallpaper' }) }] }],
       },
