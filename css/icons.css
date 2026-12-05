@@ -26,11 +26,6 @@
 .dock-mini .mini-app { background: none; box-shadow: none; right: -1px; bottom: -1px; }
 .dock-preview h4 .appicon { margin-right: 1px; }
 
-/* All Windows app filter: keep the colour, show the selection as an accent ring */
-.ov-app .appicon { opacity: .9; transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
-.ov-app:hover .appicon { opacity: 1; transform: scale(1.06); }
-.ov-app.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.ov-app.on .appicon { opacity: 1; }
 
 /* `play-pause` line icon: shows play, or pause when its button is in the `on` state */
 .ico .i-pause { display: none; }
