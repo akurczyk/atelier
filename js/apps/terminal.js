@@ -1,9 +1,10 @@
 // Terminal: a small mock shell over the virtual FS. `open` opens files, URLs and apps in new windows.
-import { h, escapeHtml, stripHtml } from '../core/util.js';
+import { h, escapeHtml, formatBytes } from '../core/util.js';
 import { vfs, KIND_LABEL } from '../core/vfs.js';
 import { evaluate, formatNumber } from '../core/mathparse.js';
-import { apps } from '../core/apps.js';
+import { apps, appForNode } from '../core/apps.js';
 import { normalizeURL } from './browser.js';
+import { docText } from './files.js';
 import { settings } from '../core/settings.js';
 
 const SCHEMES = {
@@ -25,6 +26,18 @@ const HELP = [
   ['history', 'command history'], ['clear', 'clear the screen'],
 ];
 
+// Files whose bytes are not text (a PDF, an asset) print a hint instead of their contents.
+const isBinary = n => n.kind === 'pdf' || (!!n.src && !n.content);
+/** Searchable text of a file ('' for folders, pictures and binary files). */
+function textOf(n) {
+  if (n.type === 'dir' || n.kind === 'image' || isBinary(n)) return '';
+  if (n.kind === 'doc') return docText(n.content);
+  if (n.kind === 'link') return n.url || '';
+  return n.content || '';
+}
+const quote = s => (/\s/.test(s) ? s.replace(/ /g, '\\ ') : s);
+const opener = n => apps[n.kind === 'link' ? 'browser' : appForNode(n)]?.name || 'its app';
+
 class Terminal {
   mount(el, params, ctx) {
     this.ctx = ctx;
@@ -42,7 +55,7 @@ class Terminal {
     this.root.addEventListener('mouseup', () => { if (!getSelection().toString()) this.input.focus({ preventScroll: true }); });
     this.input.addEventListener('keydown', e => this.onKey(e));
     this.applyLook();
-    this.print(`<span class="t-acc">Atelier shell</span> — type <b>help</b>. Try <b>ls</b>, or <b>open Pictures/Orbit.svg</b>.`);
+    this.print(`<span class="t-acc">Atelier shell</span> — type <b>help</b>. Try <b>ls</b>, <b>tree Documents</b> or <b>open Pictures/Bauhaus.svg</b>.`);
     this.updatePrompt();
     this.ctx.setTitle('Terminal — ' + this.pwd());
   }
@@ -136,7 +149,12 @@ class Terminal {
         if (dir.type !== 'dir') { this.text(dir.name); break; }
         const list = vfs.sorted(dir.id);
         if (!list.length) { this.text('(empty)', 't-dim'); break; }
-        if (long) this.print(list.map(n => `<span class="t-dim">${(KIND_LABEL[n.kind] || '').padEnd(11)}${String(vfs.size(n.id)).padStart(7)}  </span>${n.type === 'dir' ? `<span class="t-acc">${escapeHtml(n.name)}/</span>` : escapeHtml(n.name)}`).join('\n'), 't-pre');
+        if (long) {
+          const kw = Math.max(...list.map(n => (KIND_LABEL[n.kind] || 'File').length)) + 2;
+          const size = n => (n.type === 'dir' ? `${n.children.length} item${n.children.length === 1 ? '' : 's'}` : isBinary(n) && !vfs.size(n.id) ? '—' : formatBytes(vfs.size(n.id)));
+          const when = n => new Date(n.modified).toLocaleDateString(undefined, { day: '2-digit', month: 'short' }) + ' ' + new Date(n.modified).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+          this.print(list.map(n => `<span class="t-dim">${escapeHtml((KIND_LABEL[n.kind] || 'File').padEnd(kw))}${escapeHtml(size(n).padStart(9))}  ${escapeHtml(when(n).padEnd(13))}</span>${n.type === 'dir' ? `<span class="t-acc">${escapeHtml(n.name)}/</span>` : escapeHtml(n.name)}`).join('\n'), 't-pre');
+        }
         else this.print(list.map(n => n.type === 'dir' ? `<span class="t-acc">${escapeHtml(n.name)}/</span>` : escapeHtml(n.name)).join('    '));
         break;
       }
@@ -153,9 +171,14 @@ class Terminal {
         if (!a[0]) throw new Error('usage: cat <file>');
         const n = this.need(a[0]);
         if (n.type === 'dir') throw new Error(`${a[0]} is a folder`);
-        if (n.kind === 'image') this.text(`[image ${vfs.imageSize(n).w}×${vfs.imageSize(n).h} — try: open ${a[0]}]`, 't-dim');
+        if (n.kind === 'image') this.text(`[image ${vfs.imageSize(n).w}×${vfs.imageSize(n).h} — try: open ${quote(a[0])}]`, 't-dim');
+        else if (isBinary(n)) this.text(`[${(KIND_LABEL[n.kind] || 'binary file').toLowerCase()}, not text — try: open ${quote(a[0])} (opens in ${opener(n)})]`, 't-dim');
         else if (n.kind === 'link') this.text(n.url);
-        else this.text(n.kind === 'doc' ? stripHtml(n.content) : n.content, 't-pre');
+        else if (n.kind === 'chat' && /^\s*[[{]/.test(n.content || '')) {
+          let out = n.content;
+          try { out = JSON.stringify(JSON.parse(n.content), null, 2); } catch { /* print as is */ }
+          this.text(out, 't-pre');
+        } else this.text(textOf(n) || '(empty)', textOf(n) ? 't-pre' : 't-dim');
         break;
       }
       case 'open': {
@@ -163,7 +186,7 @@ class Terminal {
         const target = a.join(' ');
         const n = vfs.resolve(a[0], this.cwd) || vfs.resolve(target, this.cwd);
         const app = Object.values(apps).find(x => x.id === target.toLowerCase() || x.name.toLowerCase() === target.toLowerCase());
-        if (n) { this.ctx.openNode(n); this.text(`opened ${n.name}`, 't-dim'); }
+        if (n) { this.ctx.openNode(n); this.text(n.type === 'dir' ? `opened ${n.name} in Files` : `opened ${n.name} in ${opener(n)}`, 't-dim'); }
         else if (app) { this.ctx.open(app.id, app.id === 'files' ? { id: this.cwd } : app.id === 'terminal' ? { cwd: this.cwd } : {}); this.text(`launched ${app.name}`, 't-dim'); }
         else if (/^https?:|^[\w-]+\.[\w.-]+/.test(target)) { this.ctx.openURL(normalizeURL(target)); this.text(`opening ${target}`, 't-dim'); }
         else throw new Error(`no such file, folder or app: ${target}`);
@@ -188,14 +211,14 @@ class Terminal {
         if (cmd === 'cp' && src.type === 'dir') throw new Error('cp: folders are not supported');
         if (dest?.type === 'dir') {
           if (cmd === 'mv') { if (!vfs.move(src.id, dest.id)) throw new Error('cannot move there'); }
-          else vfs.create(dest.id, src.name, { kind: src.kind, content: src.content, url: src.url, meta: { ...src.meta } });
+          else vfs.create(dest.id, src.name, { kind: src.kind, content: src.content, url: src.url, src: src.src, meta: { ...src.meta } });
         } else {
           const slash = destArg.lastIndexOf('/');
           const parent = slash >= 0 ? vfs.resolve(destArg.slice(0, slash) || '/', this.cwd) : vfs.get(cmd === 'mv' ? src.parent : this.cwd);
           if (!parent || parent.type !== 'dir') throw new Error(`no such folder: ${destArg.slice(0, slash)}`);
           const name = destArg.slice(slash + 1);
           if (cmd === 'mv') { if (parent.id !== src.parent) vfs.move(src.id, parent.id); vfs.rename(src.id, name); }
-          else vfs.create(parent.id, name, { kind: src.kind, content: src.content, url: src.url, meta: { ...src.meta } });
+          else vfs.create(parent.id, name, { kind: src.kind, content: src.content, url: src.url, src: src.src, meta: { ...src.meta } });
         }
         break;
       }
@@ -214,8 +237,8 @@ class Terminal {
         const hits = [];
         const scan = n => {
           if (n.type === 'dir') return vfs.children(n.id).forEach(scan);
-          if (n.kind === 'image') return;
-          const text = n.kind === 'doc' ? stripHtml(n.content) : n.kind === 'link' ? n.url : n.content || '';
+          const text = textOf(n);
+          if (!text) return;
           text.split('\n').forEach((l, i) => { if (l.toLowerCase().includes(q)) hits.push(`<span class="t-acc">${escapeHtml(vfs.pathOf(n.id))}</span><span class="t-dim">:${i + 1}:</span> ${escapeHtml(l.trim()).replace(new RegExp(escapeHtml(a[0]).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<b>${m}</b>`)}`); });
         };
         scan(root);
@@ -226,7 +249,8 @@ class Terminal {
         if (!a[0]) throw new Error('usage: wc <file>');
         const n = this.need(a.join(' '));
         if (n.type === 'dir') throw new Error(`${a[0]} is a folder`);
-        const t = n.kind === 'doc' ? stripHtml(n.content) : n.content || '';
+        if (n.kind === 'image' || isBinary(n)) throw new Error(`${n.name} is not a text file`);
+        const t = textOf(n);
         this.text(`${String(t.split('\n').length).padStart(6)} lines ${String((t.match(/\S+/g) || []).length).padStart(6)} words ${String(t.length).padStart(7)} chars  ${n.name}`, 't-pre');
         break;
       }
@@ -268,7 +292,7 @@ class Terminal {
       case 'calc': this.text(formatNumber(evaluate(a.join(' ')))); break;
       case 'history': this.print(this.history.map((c, i) => `<span class="t-dim">${String(i + 1).padStart(3)}</span>  ${escapeHtml(c)}`).join('\n'), 't-pre'); break;
       case 'clear': this.out.replaceChildren(); break;
-      case 'whoami': this.text('guest'); break;
+      case 'whoami': this.text('alex'); break;
       case 'date': this.text(new Date().toString()); break;
       default: throw new Error(`command not found: ${cmd} — try help`);
     }

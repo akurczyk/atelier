@@ -2,7 +2,7 @@
 import { load, saveLater } from './storage.js';
 import { bus } from './bus.js';
 import { uid } from './util.js';
-import { pictures, welcomeDoc, briefDoc, roadmapDoc, sampleNotes } from './samples.js';
+import { seedHome, sampleNotes } from './samples.js';
 
 export const TAG_COLORS = [
   { id: 'red', color: '#ef4444', name: 'Red' }, { id: 'orange', color: '#f97316', name: 'Orange' },
@@ -57,22 +57,7 @@ function mk(parent, name, props = {}) {
 function seed() {
   nodes = {};
   mk(null, 'Home', { type: 'dir', id: 'root' });
-  const docs = mk('root', 'Documents', { type: 'dir', id: 'documents' });
-  const pics = mk('root', 'Pictures', { type: 'dir', id: 'pictures' });
-  const dl = mk('root', 'Downloads', { type: 'dir', id: 'downloads' });
-  mk(docs.id, 'Welcome.doc', { content: welcomeDoc, id: 'welcome', tags: ['blue'] });
-  const px = mk(docs.id, 'Project X', { type: 'dir', id: 'projectx', tags: ['purple'] });
-  mk(px.id, 'Brief.doc', { content: briefDoc, tags: ['purple'] });
-  mk(px.id, 'Roadmap.doc', { content: roadmapDoc });
-  mk(px.id, 'Meeting notes.txt', { content: 'Meeting — Tuesday\n\n- Windows can wear colors\n- Inspector must never live inside a window\n- Minimized windows live in the Dock\n\nNext: ask design for wallpaper options.' });
-  mk(docs.id, 'Shopping list.txt', { content: 'Coffee beans\nOat milk\nLemons\nNotebook (dotted)\nAA batteries' });
-  for (const [name, content] of Object.entries(pictures)) mk(pics.id, name, { content });
-  const notes = mk('root', 'Notes', { type: 'dir', id: 'notes' });
-  sampleNotes.forEach(([name, content, meta], i) => mk(notes.id, name, { content, meta: { note: true, ...meta }, modified: Date.now() - i * 5e6 }));
-  mk(dl.id, 'readme.txt', { content: 'Downloads land here.\n\nTry dragging a file from this window onto another window.' });
-  mk(dl.id, 'NeXTSTEP — Wikipedia.url', { url: 'https://en.wikipedia.org/wiki/NeXTSTEP' });
-  mk(dl.id, 'Xerox Star — Wikipedia.url', { url: 'https://en.wikipedia.org/wiki/Xerox_Star' });
-  mk(dl.id, 'Aqua (user interface).url', { url: 'https://en.wikipedia.org/wiki/Aqua_(user_interface)' });
+  seedHome(mk); // Documents, Project X, Pictures, Notes, Downloads (js/core/samples.js)
   for (const id of folders.keys()) makeFolder(id);
   persist();
 }

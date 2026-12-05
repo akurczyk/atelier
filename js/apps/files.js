@@ -1,11 +1,13 @@
 // Files: spatial-ish file browser over the virtual FS.
 // Double-click a folder → opens in this window; Alt+double-click → in a new window.
-import { h, formatBytes, formatDate, stripHtml, modDown } from '../core/util.js';
+import { h, formatBytes, formatDate, modDown } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { vfs, TAG_COLORS, KIND_LABEL } from '../core/vfs.js';
 import { bus } from '../core/bus.js';
 import { dnd } from '../core/dnd.js';
 import { fileToPayload, KIND_ICON } from '../core/payload.js';
+import { apps, appForNode } from '../core/apps.js';
+import { stationery } from '../core/samples.js';
 
 export function nodeThumb(n, size = 56) {
   if (n.kind === 'image') return h('img', { class: 'fthumb-img', src: vfs.imageURL(n), alt: '', loading: 'lazy' });
@@ -15,23 +17,156 @@ export function nodeThumb(n, size = 56) {
 
 const tagDots = n => (n.tags?.length ? h('span', { class: 'ftags' }, n.tags.map(t => h('i', { style: { background: TAG_COLORS.find(c => c.id === t)?.color } }))) : null);
 
+/** A document's text with one line per paragraph, list item or heading. */
+export function docText(html) {
+  const t = document.createElement('template'); // inert: pictures in the document don't load
+  t.innerHTML = String(html || '')
+    .replace(/<li[^>]*>/gi, '$&• ').replace(/<img[^>]*>/gi, '[picture]\n').replace(/<hr[^>]*>/gi, '———\n')
+    .replace(/<\/(p|h[1-6]|li|blockquote|pre|div)>|<br\s*\/?>/gi, '$&\n');
+  return t.content.textContent.replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function previewFor(n) {
   if (!n) return { icon: 'file' };
   if (n.kind === 'image') return { src: vfs.imageURL(n) };
   if (n.type === 'dir') return { icon: 'folder', caption: `${n.children.length} item${n.children.length === 1 ? '' : 's'}` };
   if (n.kind === 'link') return { icon: 'link', caption: n.url };
-  if (n.kind === 'doc') return { text: stripHtml(n.content).slice(0, 400) };
+  if (n.kind === 'doc') return { text: docText(n.content).slice(0, 400) };
+  const card = cardFor(n);
+  if (card) return card.preview;
+  if (n.kind === 'pdf' || (n.src && !n.content)) return { icon: KIND_ICON[n.kind] || 'file', caption: KIND_LABEL[n.kind] || 'Document' };
   return { text: (n.content || '').slice(0, 400) };
 }
 
-// Templates for File → New from Template (and the inspector's New section).
-const TEMPLATES = [
+// ---------------------------------------------------------------- reading document kinds
+// Contacts (.vcf), events (.ics) and mail (.eml) are text in their standard formats;
+// conversations (.chat) are JSON or plain text. Everything here is best effort: anything that
+// does not parse falls back to a plain text preview.
+const unfold = t => String(t || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '');
+const unescape = v => v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1').trim();
+/** First value of a vCard/iCalendar property (parameters ignored). */
+function prop(text, key) {
+  const m = new RegExp(`^${key}(?:;[^:\\n]*)?:(.*)$`, 'mi').exec(text);
+  return m ? unescape(m[1]) : '';
+}
+/** 20261205, 20261205T140000(Z) → Date (null if unreadable). */
+function icsDate(text, key) {
+  const m = new RegExp(`^${key}(;[^:\\n]*)?:(\\d{4})(\\d\\d)(\\d\\d)(?:T(\\d\\d)(\\d\\d)(\\d\\d)?(Z)?)?`, 'mi').exec(text);
+  if (!m) return null;
+  const [, , y, mo, d, hh, mm, , z] = m;
+  const allDay = hh == null;
+  const date = z ? new Date(Date.UTC(+y, mo - 1, +d, +hh, +mm)) : new Date(+y, mo - 1, +d, +(hh || 0), +(mm || 0));
+  return isNaN(date) ? null : { date, allDay };
+}
+const decodeWords = s => s.replace(/=\?([\w-]+)\?([BQ])\?([^?]*)\?=/gi, (all, cs, enc, data) => {
+  try {
+    const bytes = enc.toUpperCase() === 'B'
+      ? Uint8Array.from(atob(data), c => c.charCodeAt(0))
+      : Uint8Array.from(data.replace(/_/g, ' ').replace(/=([0-9A-F]{2})/gi, (_, x) => String.fromCharCode(parseInt(x, 16))), c => c.charCodeAt(0));
+    return new TextDecoder(cs).decode(bytes);
+  } catch { return all; }
+});
+/** RFC 822 headers + body. */
+function parseMail(text) {
+  const t = String(text || '').replace(/\r\n?/g, '\n');
+  const cut = t.indexOf('\n\n');
+  const head = unfold(cut < 0 ? t : t.slice(0, cut)), body = cut < 0 ? '' : t.slice(cut + 2);
+  const get = k => { const m = new RegExp(`^${k}:[ \\t]*(.*)$`, 'mi').exec(head); return m ? decodeWords(m[1]).trim() : ''; };
+  return { from: get('From'), to: get('To'), subject: get('Subject'), date: get('Date'), body };
+}
+const fmtWhen = ({ date, allDay }, end) => {
+  const d = date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  if (allDay) return d + ' · all day';
+  const tm = x => x.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return `${d} · ${tm(date)}${end && !end.allDay ? '–' + tm(end.date) : ''}`;
+};
+const nameOnly = s => s.replace(/<[^>]*>/, '').replace(/"/g, '').trim() || s;
+
+/** { preview, rows } describing a contact, event, mail or conversation; null if unreadable. */
+export function cardFor(n) {
+  try {
+    const text = n.content || '';
+    if (n.kind === 'contact') {
+      const t = unfold(text);
+      const name = prop(t, 'FN') || prop(t, 'N').split(';').filter(Boolean).reverse().join(' ');
+      if (!name && !prop(t, 'EMAIL')) return null;
+      return { preview: { icon: 'contact', caption: name || n.name.replace(/\.\w+$/, '') }, rows: [
+        ['Email', prop(t, 'EMAIL') || '—'], ['Phone', prop(t, 'TEL') || '—'],
+        ['Company', [prop(t, 'TITLE'), prop(t, 'ORG').split(';')[0]].filter(Boolean).join(', ') || '—'],
+      ] };
+    }
+    if (n.kind === 'event') {
+      const t = unfold(text);
+      const start = icsDate(t, 'DTSTART'), title = prop(t, 'SUMMARY');
+      if (!start && !title) return null;
+      return { preview: { icon: 'calendar', caption: title || n.name.replace(/\.\w+$/, '') }, rows: [
+        ['When', start ? fmtWhen(start, icsDate(t, 'DTEND')) : '—'], ['Where', prop(t, 'LOCATION') || '—'],
+      ] };
+    }
+    if (n.kind === 'mail') {
+      const m = parseMail(text);
+      if (!m.from && !m.subject) return null;
+      const d = m.date && new Date(m.date);
+      return { preview: m.body.trim() ? { text: m.body.trim().slice(0, 300) } : { icon: 'mail', caption: m.subject || '(no subject)' }, rows: [
+        ['From', nameOnly(m.from) || '—'], ['Subject', m.subject || '(no subject)'],
+        ['Date', d && !isNaN(d) ? formatDate(d.getTime()) : m.date || '—'],
+      ] };
+    }
+    if (n.kind === 'chat') {
+      let c = null;
+      try { c = JSON.parse(text); } catch { /* the text format below */ }
+      if (!c || typeof c !== 'object') {
+        // "With: c-maya (Maya Lindqvist)" headers, a blank line, then "2026-12-05 10:02 · c-maya: text".
+        const t = text.replace(/\r\n?/g, '\n');
+        const head = t.split('\n\n')[0];
+        const withLine = (/^With:[ \t]*(.*)$/mi.exec(head) || [])[1] || '';
+        const who = [...withLine.matchAll(/\(([^)]+)\)/g)].map(m => m[1]).join(', ') || withLine.trim();
+        const title = (/^(?:Title|Name):[ \t]*(.*)$/mi.exec(head) || [])[1];
+        const msgs = t.split('\n').map(l => /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d\s*·\s*[^:]+:\s?(.*)$/.exec(l)).filter(Boolean);
+        if (!who && !msgs.length) return null;
+        const last = msgs[msgs.length - 1]?.[1] || '';
+        return { preview: { icon: 'message-circle', caption: title || who || n.name.replace(/\.\w+$/, '') }, rows: [
+          ['With', who || '—'], ['Messages', String(msgs.length)], ['Last', last ? last.slice(0, 80) : '—'],
+        ] };
+      }
+      const msgs = Array.isArray(c) ? c : c.messages || [];
+      const people = c.with || c.participants || c.members || [];
+      const who = (Array.isArray(people) ? people : [people]).map(p => (typeof p === 'string' ? p : p?.name || p?.email || '')).filter(Boolean).join(', ');
+      const last = msgs[msgs.length - 1];
+      const lastText = typeof last === 'string' ? last : last?.text || last?.body || '';
+      return { preview: { icon: 'message-circle', caption: c.title || c.name || who || n.name.replace(/\.\w+$/, '') }, rows: [
+        ['With', who || '—'], ['Messages', String(msgs.length)], ['Last', lastText ? lastText.slice(0, 80) : '—'],
+      ] };
+    }
+  } catch { /* fall through to the plain preview */ }
+  return null;
+}
+
+/** Size column: items for folders; asset-backed files (a PDF) report meta.size if they know it. */
+const sizeLabel = n => (n.type === 'dir' ? `${n.children.length} item${n.children.length === 1 ? '' : 's'}`
+  : n.src && !n.content ? (n.meta?.size ? formatBytes(n.meta.size) : '—') : formatBytes(vfs.size(n.id)));
+
+/** Name of the app a file opens in ("Open in Contacts"). */
+const openerName = n => apps[n.kind === 'link' ? 'browser' : appForNode(n)]?.name;
+
+// New documents: a blank document and plain text, plus everything in Home/Stationery. A
+// stationery file is an ordinary document; {{date}} in it becomes today's date in the copy.
+const STATIONERY = 'stationery';
+vfs.registerFolder({
+  id: STATIONERY, name: 'Stationery',
+  fill: (dir, add) => stationery.forEach(([name, content]) => add(dir, name, { content })),
+});
+const BUILTIN = [
   { id: 'doc', label: 'Blank Document', icon: 'file-text', name: 'Untitled.doc', kind: 'doc', content: '<h1>Untitled</h1><p><br></p>' },
-  { id: 'letter', label: 'Letter', icon: 'file-text', name: 'Letter.doc', kind: 'doc', content: () => `<p style="text-align:right">${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}</p><p>Dear …,</p><p><br></p><p>Kind regards,<br>Alex</p>` },
-  { id: 'meeting', label: 'Meeting Notes', icon: 'file-text', name: 'Meeting notes.doc', kind: 'doc', content: () => `<h1>Meeting notes</h1><p><b>Date:</b> ${new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })}<br><b>People:</b> </p><h2>Agenda</h2><ol><li><br></li></ol><h2>Decisions</h2><ul><li><br></li></ul><h2>Next steps</h2><ul><li><br></li></ul>` },
-  { id: 'todo', label: 'To-do List', icon: 'list', name: 'To-do.txt', kind: 'text', content: 'To do\n\n[ ] \n[ ] \n[ ] ' },
   { id: 'text', label: 'Plain Text', icon: 'note', name: 'Untitled.txt', kind: 'text', content: '' },
 ];
+const fillIn = s => String(s || '').replace(/\{\{\s*date\s*\}\}/gi, () => new Date().toLocaleDateString(undefined, { dateStyle: 'long' }));
+function templates() {
+  const pads = vfs.children(STATIONERY).filter(n => n.type === 'file' && (n.kind === 'doc' || n.kind === 'text'))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(n => ({ id: n.id, label: n.name.replace(/\.\w+$/, ''), icon: KIND_ICON[n.kind], name: n.name, kind: n.kind, content: () => fillIn(n.content) }));
+  return [BUILTIN[0], ...pads, BUILTIN[1]];
+}
 
 class Files {
   mount(el, params, ctx) {
@@ -87,7 +222,7 @@ class Files {
     if (!q) return vfs.sorted(this.folder, this.sort);
     const out = [];
     const walk = id => vfs.sorted(id, this.sort).forEach(n => {
-      const text = n.kind === 'doc' ? stripHtml(n.content) : n.kind === 'link' ? n.url : n.type === 'dir' ? '' : n.kind === 'image' ? '' : n.content;
+      const text = n.kind === 'doc' ? docText(n.content) : n.kind === 'link' ? n.url : n.type === 'dir' || n.kind === 'image' || n.kind === 'pdf' ? '' : n.content;
       if (n.name.toLowerCase().includes(q) || (text || '').toLowerCase().includes(q)) out.push(n);
       if (n.type === 'dir') walk(n.id);
     });
@@ -102,7 +237,7 @@ class Files {
       ? h('div', { class: 'frow fitem', dataset: { id: n.id } },
           h('span', { class: 'fcell-name' }, h('span', { class: 'fmini' }, n.kind === 'image' ? h('img', { src: vfs.imageURL(n), alt: '' }) : icon(n.type === 'dir' ? 'folder' : KIND_ICON[n.kind], 16)), name, tagDots(n)),
           h('span', null, KIND_LABEL[n.kind] || 'File'),
-          h('span', null, n.type === 'dir' ? `${n.children.length} items` : formatBytes(vfs.size(n.id))),
+          h('span', null, sizeLabel(n)),
           h('span', null, formatDate(n.modified)))
       : h('div', { class: 'ficon fitem', dataset: { id: n.id } }, h('div', { class: 'fthumb' }, nodeThumb(n)), h('div', { class: 'flabel' }, name, tagDots(n)));
     el.addEventListener('pointerdown', e => {
@@ -122,8 +257,8 @@ class Files {
     dnd.draggable(el, () => fileToPayload(n));
     if (n.type === 'dir') {
       dnd.register(el, {
-        accepts: p => p.type === 'file' && p.id !== n.id && vfs.get(p.id) && !vfs.isAncestor(p.id, n.id) && vfs.get(p.id).parent !== n.id,
-        onDrop: p => vfs.move(p.id, n.id),
+        accepts: p => (p.type === 'file' && p.id !== n.id && vfs.get(p.id) && !vfs.isAncestor(p.id, n.id) && vfs.get(p.id).parent !== n.id) || p.type === 'link',
+        onDrop: p => (p.type === 'link' ? this.saveLink(p, n.id) : vfs.move(p.id, n.id)),
       });
     }
     return el;
@@ -185,7 +320,7 @@ class Files {
     this.sel = new Set([n.id]); this.syncSel();
   }
   newDoc(tid = 'doc') {
-    const t = TEMPLATES.find(x => x.id === tid) || TEMPLATES[0];
+    const t = templates().find(x => x.id === tid) || BUILTIN[0];
     const n = vfs.create(this.folder, t.name, { kind: t.kind, content: typeof t.content === 'function' ? t.content() : t.content });
     this.q = '';
     this.sel = new Set([n.id]); this.syncSel();
@@ -245,8 +380,10 @@ class Files {
       { title: 'File', items: [
         { label: 'New Folder…', icon: 'folder-plus', shortcut: 'Alt+Shift+N', action: () => this.newFolder(), pin: true },
         { label: 'New Document', icon: 'file-plus', shortcut: 'Alt+N', action: () => this.newDoc(), pin: true },
-        { header: 'New from Template' },
-        ...TEMPLATES.slice(1).map(t => ({ label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })),
+        { header: 'New from Stationery' },
+        ...templates().slice(1).map(t => ({ label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })),
+        vfs.get(STATIONERY) ? { label: 'Edit Stationery…', icon: 'folder', action: () => this.navigate(STATIONERY) }
+          : { label: 'Restore Stationery Folder', icon: 'folder-plus', action: () => vfs.ensureFolder(STATIONERY) },
         '-',
         { label: 'Open', icon: 'external', shortcut: 'Mod+O', disabled: !n, action: () => this.selected().forEach(x => this.openNode(x)) },
         { label: 'Open in New Window', icon: 'plus', disabled: !n, action: () => this.selected().forEach(x => this.openNode(x, true)) },
@@ -271,6 +408,7 @@ class Files {
         { label: 'Documents', icon: 'folder', action: go('documents') },
         { label: 'Pictures', icon: 'image', action: go('pictures') },
         { label: 'Downloads', icon: 'download', action: go('downloads') },
+        { label: 'Stationery', icon: 'file-plus', disabled: !vfs.get(STATIONERY), action: go(STATIONERY) },
       ] },
     ];
   }
@@ -300,13 +438,18 @@ class Files {
     // 2 · open: the selection and what you do with it
     if (nodes.length === 1) {
       const n = nodes[0];
+      const card = n.type === 'file' ? cardFor(n) : null;
+      const opener = n.type === 'dir' ? null : openerName(n);
+      const isPad = n.parent === STATIONERY && templates().some(t => t.id === n.id);
       sections.push({ title: 'Selection', fields: [
         { type: 'preview', id: 'pv', ...previewFor(n) },
+        card ? { type: 'info', id: 'card-' + n.kind, rows: card.rows } : null,
         { type: 'text', id: 'name', label: 'Name', value: n.name, onChange: v => vfs.rename(n.id, v) },
-        { type: 'buttons', id: 'acts', grow: true, buttons: [
-          { label: n.type === 'dir' ? 'Open' : 'Open', icon: 'external', action: () => this.openNode(n) },
+        { type: 'buttons', id: 'acts', grow: true, className: 'f-files-acts', buttons: [
+          isPad ? { label: 'New', icon: 'file-plus', title: 'Make a new document from this stationery', action: () => this.newDoc(n.id) } : null,
+          { label: isPad ? 'Edit' : opener ? `Open in ${opener}` : 'Open', icon: isPad ? 'pencil' : 'external', title: isPad ? 'Edit the stationery itself' : null, action: () => this.openNode(n) },
           { icon: 'trash', title: 'Delete', danger: true, action: () => this.deleteSel() },
-        ] },
+        ].filter(Boolean) },
       ] });
     } else if (nodes.length > 1) {
       sections.push({ title: `${nodes.length} Items Selected`, fields: [
@@ -323,7 +466,7 @@ class Files {
         n.kind === 'link' ? { type: 'text', id: 'url', label: 'Address', value: n.url, onChange: v => vfs.update(n.id, { url: v.trim() }) } : null,
         { type: 'info', id: 'info', rows: [
           ['Kind', KIND_LABEL[n.kind] || 'File'],
-          ['Size', n.type === 'dir' ? `${n.children.length} items` : formatBytes(vfs.size(n.id))],
+          ['Size', sizeLabel(n)],
           n.kind === 'image' ? ['Dimensions', (({ w, h: hh }) => `${w} × ${hh}`)(vfs.imageSize(n))] : ['Created', formatDate(n.created)],
           ['Modified', formatDate(n.modified)],
           ['Where', vfs.pathOf(n.parent)],
@@ -337,9 +480,14 @@ class Files {
         nodes.forEach(n => vfs.update(n.id, { tags: [...new Set([...(n.tags || []).filter(t => !removed.includes(t)), ...added])] }));
       } }] });
     }
+    const hasPads = !!vfs.get(STATIONERY);
     sections.push({ title: 'New', collapsed: true, fields: [
-      { type: 'list', id: 'tpl', items: TEMPLATES.map(t => ({ id: t.id, label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })) },
-      { type: 'buttons', id: 'newfolder', grow: true, buttons: [{ label: 'New Folder…', icon: 'folder-plus', action: () => this.newFolder() }] },
+      { type: 'list', id: 'tpl', items: templates().map(t => ({ id: t.id, label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })) },
+      { type: 'buttons', id: 'newfolder', grow: true, buttons: [
+        { label: 'New Folder…', icon: 'folder-plus', action: () => this.newFolder() },
+        hasPads ? { label: 'Stationery', icon: 'folder', title: 'Templates are documents in Home/Stationery — edit them, or add your own', action: () => this.navigate(STATIONERY) }
+          : { label: 'Restore Stationery', icon: 'file-plus', title: 'Recreate Home/Stationery with the sample templates', action: () => vfs.ensureFolder(STATIONERY) },
+      ] },
     ] });
     sections.push({ title: 'Sort', collapsed: true, fields: [
       { type: 'select', id: 'sort', label: 'Sort by', value: this.sort, options: [{ value: 'name', label: 'Name' }, { value: 'kind', label: 'Kind' }, { value: 'modified', label: 'Date Modified' }, { value: 'size', label: 'Size' }], onChange: v => this.setSort(v) },
@@ -349,13 +497,20 @@ class Files {
   }
 
   // ------------------------------------------------------------------ drops
+  /** A dragged link becomes a .url file (in Home/Bookmarks: a bookmark). */
+  saveLink(p, folderId) {
+    let host = p.url;
+    try { host = new URL(p.url).hostname; } catch { /* keep the raw text */ }
+    if (vfs.children(folderId).some(c => c.kind === 'link' && c.url === p.url)) return;
+    vfs.create(folderId, (p.title || host).replace(/[/\\:]/g, '-').slice(0, 60) + '.url', { url: p.url });
+  }
   acceptsDrop(p) {
     if (p.type === 'file') { const n = vfs.get(p.id); return !!n && n.parent !== this.folder && !vfs.isAncestor(p.id, this.folder); }
     return p.type === 'link' || p.type === 'text';
   }
   onDrop(p) {
     if (p.type === 'file') vfs.move(p.id, this.folder);
-    else if (p.type === 'link') vfs.create(this.folder, (p.title || new URL(p.url).hostname).replace(/[/\\]/g, '-').slice(0, 60) + '.url', { url: p.url });
+    else if (p.type === 'link') this.saveLink(p, this.folder);
     else if (p.type === 'text') vfs.create(this.folder, 'Clipping.txt', { content: p.text });
   }
 }

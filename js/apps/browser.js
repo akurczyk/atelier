@@ -5,6 +5,7 @@ import { icon } from '../core/icons.js';
 import { load, save } from '../core/storage.js';
 import { dnd } from '../core/dnd.js';
 import { bus } from '../core/bus.js';
+import { vfs } from '../core/vfs.js';
 
 const START = 'about:start';
 // Sites known to send X-Frame-Options/CSP frame-ancestors (they render blank in a frame).
@@ -29,12 +30,24 @@ const DEFAULT_BOOKMARKS = [
   { title: 'NeXTSTEP — Wikipedia', url: 'https://en.wikipedia.org/wiki/NeXTSTEP' },
   { title: 'OpenStreetMap', url: START_PAGES[3].url },
 ];
-let bookmarks = load('bookmarks', DEFAULT_BOOKMARKS);
+// Bookmarks are link files (.url) in Home/Bookmarks: the star adds or removes one, and any link
+// file dropped into the folder (from Files, say) is a bookmark too. A fresh folder starts with
+// the bookmarks an older version kept in localStorage, or with the defaults.
+const BM = 'bookmarks';
+const bmName = title => (title || 'Link').replace(/[/\\:]/g, '-').slice(0, 80).trim() + '.url';
+vfs.registerFolder({
+  id: BM, name: 'Bookmarks',
+  fill: (dir, add) => (load('bookmarks', DEFAULT_BOOKMARKS) || []).forEach(b => b?.url && add(dir, bmName(b.title || titleFor(b.url)), { url: b.url })),
+});
+/** [{ id, url, title }] — the link files in Home/Bookmarks, in folder order. */
+function bookmarks() {
+  return vfs.children(BM).filter(n => n.kind === 'link' && n.url).map(n => ({ id: n.id, url: n.url, title: n.name.replace(/\.(url|webloc)$/i, '') }));
+}
+const bookmarkFor = url => bookmarks().find(b => b.url === url);
 let history = load('history', []); // [{url, title, t}], newest first
 if (!Array.isArray(history)) history = [];
 // Pages of windows closed during this session (newest first) — reopen from any browser window.
 let closed = [];
-const saveBm = () => { save('bookmarks', bookmarks); bus.emit('bookmarks'); };
 
 export function normalizeURL(input) {
   const s = (input || '').trim();
@@ -69,11 +82,20 @@ class Browser {
     this.view = h('div', { class: 'browser-view' });
     el.append(this.progress, this.view);
     this.offBm = bus.on('bookmarks', () => this.ctx.refresh());
+    // Refresh when the Bookmarks folder changes (the star, Files, the Terminal…).
+    this.bmSig = this.bmSignature();
+    this.offVfs = bus.on('vfs', () => {
+      const sig = this.bmSignature();
+      if (sig === this.bmSig) return;
+      this.bmSig = sig;
+      if (this.url === START) this.load(); else this.ctx.refresh();
+    });
     if (this.idx >= 0) this.load();
     else this.navigate(params.url || START);
   }
   unmount() {
     this.offBm?.();
+    this.offVfs?.();
     if (this.url !== START) { closed = [{ url: this.url, title: titleFor(this.url), t: Date.now(), hist: this.hist, idx: this.idx }, ...closed.filter(c => c.url !== this.url)].slice(0, 10); bus.emit('bookmarks'); }
   }
   reopenClosed(c = closed[0]) {
@@ -130,11 +152,15 @@ class Browser {
     if (sp) sp.style.zoom = z;
   }
   setZoom(z) { this.zoom = Math.round(Math.max(0.5, Math.min(2, z)) * 100) / 100; this.applyZoom(); this.ctx.refresh(); this.ctx.persist(); }
+  bmSignature() { return bookmarks().map(b => b.id + b.url + b.title).join('|'); }
   toggleBookmark() {
     if (this.url === START) return;
-    if (bookmarks.some(b => b.url === this.url)) bookmarks = bookmarks.filter(b => b.url !== this.url);
-    else bookmarks = [...bookmarks, { url: this.url, title: titleFor(this.url) }];
-    saveBm();
+    const b = bookmarkFor(this.url);
+    if (b) { vfs.remove(b.id); toast('Bookmark removed'); return; }
+    const dir = vfs.ensureFolder(BM);
+    if (!dir) return;
+    if (!bookmarkFor(this.url)) vfs.create(dir.id, bmName(titleFor(this.url)), { url: this.url });
+    toast('Bookmarked — saved to Home/Bookmarks');
   }
 
   link(p, cls = 'sp-tile') {
@@ -152,13 +178,14 @@ class Browser {
   startPage() {
     const q = h('input', { class: 'sp-search', placeholder: 'Search Wikipedia or type an address', spellcheck: false });
     q.addEventListener('keydown', e => { if (e.key === 'Enter' && q.value.trim()) this.navigate(q.value); });
+    const bms = bookmarks();
     return h('div', { class: 'start' },
       h('div', { class: 'sp-hero' }, h('h1', null, 'Start Page'), h('p', null, 'Links open in this window — hold Alt (⌥) to open one in a new window.')),
       q,
       h('h2', null, 'Pages that work inside a window'),
       h('div', { class: 'sp-grid' }, START_PAGES.map(p => this.link(p))),
-      bookmarks.length ? h('h2', null, 'Bookmarks') : null,
-      bookmarks.length ? h('div', { class: 'sp-grid small' }, bookmarks.map(b => this.link({ ...b, sub: (() => { try { return new URL(b.url).hostname; } catch { return ''; } })() }))) : null,
+      bms.length ? h('h2', null, 'Bookmarks') : null,
+      bms.length ? h('div', { class: 'sp-grid small' }, bms.map(b => this.link({ ...b, sub: (() => { try { return new URL(b.url).hostname; } catch { return ''; } })() }))) : null,
       h('p', { class: 'sp-note' }, 'Many sites (Google, GitHub, YouTube…) refuse to be shown inside frames. Those open a notice with a button to view them in a real browser tab.'));
   }
 
@@ -174,12 +201,17 @@ class Browser {
       h('div', { class: 'sp-grid small' }, START_PAGES.slice(0, 6).map(p => this.link(p))));
   }
 
-  acceptsDrop(p) { return p.type === 'link' || (p.type === 'text' && /^\S+\.\S+$/.test(p.text.trim())); }
-  onDrop(p) { this.navigate(p.type === 'link' ? p.url : p.text); }
+  acceptsDrop(p) {
+    if (p.type === 'file') return vfs.get(p.id)?.kind === 'link' && !!vfs.get(p.id).url;
+    return p.type === 'link' || (p.type === 'text' && /^\S+\.\S+$/.test(p.text.trim()));
+  }
+  onDrop(p) { this.navigate(p.type === 'file' ? vfs.get(p.id).url : p.type === 'link' ? p.url : p.text); }
+
+  showBookmarks() { const d = vfs.ensureFolder(BM); if (d) this.ctx.open('files', { id: d.id }); }
 
   getMenu() {
     const onPage = this.url !== START;
-    const marked = bookmarks.some(b => b.url === this.url);
+    const marked = !!bookmarkFor(this.url);
     return [
       { title: 'File', items: [
         { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('browser', {}) },
@@ -201,7 +233,9 @@ class Browser {
       { title: 'Bookmarks', items: [
         { label: marked ? 'Remove Bookmark' : 'Bookmark This Page', icon: 'star', shortcut: 'Mod+D', disabled: !onPage, action: () => this.toggleBookmark() },
         '-',
-        ...bookmarks.map(b => ({ label: b.title, icon: 'globe', action: () => this.navigate(b.url) })),
+        ...bookmarks().map(b => ({ label: b.title, icon: 'globe', action: () => this.navigate(b.url) })),
+        '-',
+        { label: 'Show Bookmarks in Files', icon: 'folder', action: () => this.showBookmarks() },
       ] },
     ];
   }
@@ -211,7 +245,7 @@ class Browser {
     let host = '—', secure = false;
     try { const u = new URL(url); host = u.hostname; secure = u.protocol === 'https:'; } catch { /* start page */ }
     const recent = history.slice(0, 10);
-    const marked = bookmarks.some(b => b.url === url);
+    const marked = !!bookmarkFor(url);
     return { scope: 'browser', sections: [
       // 1 · always open: where am I, how do I move
       { title: 'Address', fields: [
@@ -229,10 +263,10 @@ class Browser {
       // 2 · open: places you go back to
       { title: 'Bookmarks', fields: [{
         type: 'list', id: 'bm', empty: 'Star a page to keep it here',
-        items: bookmarks.map(b => ({ id: b.url, label: b.title, sub: (() => { try { return new URL(b.url).hostname; } catch { return b.url; } })(), icon: 'star', active: b.url === url,
+        items: bookmarks().map(b => ({ id: b.id, label: b.title, sub: (() => { try { return new URL(b.url).hostname; } catch { return b.url; } })(), icon: 'star', active: b.url === url,
           action: () => this.navigate(b.url),
-          actions: [{ icon: 'x', title: 'Remove', action: () => { bookmarks = bookmarks.filter(x => x.url !== b.url); saveBm(); } }] })),
-      }] },
+          actions: [{ icon: 'x', title: 'Remove', action: () => vfs.remove(b.id) }] })),
+      }, { type: 'buttons', id: 'bmfolder', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', title: 'Bookmarks are link files in Home/Bookmarks', action: () => this.showBookmarks() }] }] },
       // 3 · collapsed: needed now and then
       { title: 'History', collapsed: true, fields: [{
         type: 'list', id: 'hist', empty: 'Pages you visit appear here',
