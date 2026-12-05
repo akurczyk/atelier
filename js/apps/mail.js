@@ -8,15 +8,17 @@ import { icon } from '../core/icons.js';
 import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
 import { fileToPayload } from '../core/payload.js';
-import { mail, BOXES, POOL, REPLIES } from './lib/mailstore.js';
+import { wm } from '../core/wm.js';
+import { message, mailboxes, allMessages, account, saveAccount, createMessage, updateMessage, moveMessage, deleteMessage, newMailbox, onMail, nextPooled, ensureMail, boxOf, MAIL_DIR, REPLIES } from './lib/mailstore.js';
 import { people, avatarOf, byEmail, me, nameFor, parseAddresses, formatAddresses, sortedContacts, addContact } from './lib/people.js';
-import { newId, shortWhen, longWhen } from './lib/store.js';
+import { shortWhen, longWhen } from './lib/store.js';
 
-const D = () => mail.data;
-const msg = id => D().messages.find(m => m.id === id) || null;
-const allBoxes = () => [...BOXES, ...D().folders.map(f => ({ id: f.id, name: f.name, icon: 'folder', custom: true }))];
+// Every message is a file (Home/Mail/<Mailbox>/<Subject>.eml) and every mailbox a folder;
+// see lib/mailstore.js. Message ids are vfs node ids.
+const msg = id => message(id);
+const allBoxes = () => mailboxes();
 const boxName = id => allBoxes().find(b => b.id === id)?.name || 'Mailbox';
-const inBox = box => D().messages.filter(m => (box === 'flagged' ? m.flagged && m.box !== 'trash' && m.box !== 'drafts' : m.box === box)).sort((a, b) => b.date - a.date);
+const inBox = box => allMessages().filter(m => (box === 'flagged' ? m.flagged && m.box !== 'trash' && m.box !== 'drafts' : m.box === box)).sort((a, b) => b.date - a.date);
 const unread = box => inBox(box).filter(m => !m.read).length;
 const preview = (body, n = 160) => body.replace(/\s+/g, ' ').trim().slice(0, n);
 const who = m => (m.box === 'sent' || m.box === 'drafts' ? 'To: ' + (m.to.map(nameFor).join(', ') || '—') : nameFor(m.from));
@@ -25,20 +27,17 @@ const quote = m => `\n\nOn ${longWhen(m.date)}, ${nameFor(m.from)} wrote:\n` + m
 
 // ---- simulated network ------------------------------------------------------
 function deliver(fromAddr, subject, body, extra = {}) {
-  const m = { id: newId('m'), box: 'inbox', date: Date.now(), from: fromAddr, to: [{ name: me().name, email: D().account.email }], cc: [], subject, body, read: false, flagged: false, attachments: [], ...extra };
-  D().messages.push(m);
-  mail.commit({ type: 'new', id: m.id });
+  const m = createMessage('inbox', { date: Date.now(), from: fromAddr, to: [{ name: me().name, email: account().email }], cc: [], subject, body, read: false, flagged: false, attachments: [], ...extra });
   toast(`New mail from ${nameFor(fromAddr)}`);
   return m;
 }
 function getMail() {
-  const p = POOL[D().pool || 0];
+  const p = nextPooled();
   if (!p) { toast('No new mail'); return; }
-  D().pool = (D().pool || 0) + 1;
   deliver(p[0], p[1], p[2]);
 }
 function scheduleReplies(m) {
-  if (!D().account.simulate) return;
+  if (!account().simulate) return;
   m.to.forEach((a, i) => {
     const c = byEmail(a.email);
     if (!c) return;
@@ -54,8 +53,14 @@ class Mail {
   mount(el, params, ctx) {
     this.ctx = ctx;
     this.el = el;
-    this.box = params.box || 'inbox';
+    ensureMail();
+    this.box = params.box && allBoxes().some(b => b.id === params.box) ? params.box : 'inbox';
     this.msgId = params.msg && msg(params.msg) ? params.msg : null; // the message being read in this window
+    // a message file opened from Files, Launcher or Terminal: { id: vfs node id }
+    const opened = params.id && msg(params.id);
+    if (opened && opened.box === 'drafts' && !params.compose) params = { ...params, compose: this.draftFields(opened) };
+    else if (opened) { this.msgId = opened.id; if (vfs.isAncestor(MAIL_DIR, opened.folder)) this.box = opened.box; this.markRead(opened); }
+    else if (vfs.get(params.id)?.type === 'dir' && vfs.isAncestor(MAIL_DIR, params.id) && params.id !== MAIL_DIR) this.box = boxOf(params.id);
     this.selId = this.msgId;
     this.q = '';
     this.filter = 'all';
@@ -63,7 +68,7 @@ class Mail {
     el.append(this.root);
     this.root.addEventListener('keydown', e => this.onKey(e));
     if (params.compose) this.startCompose(params.compose);
-    this.off = [mail.on(() => this.onStore()), people.on(() => this.render())];
+    this.off = [onMail(() => this.onStore()), people.on(() => this.render())];
     this.render();
   }
   unmount() {
@@ -101,7 +106,7 @@ class Mail {
     const list = this.visible();
     const n = unread(this.box);
     this.ctx.setTitle(boxName(this.box));
-    const lines = D().account.preview;
+    const lines = account().preview;
     const rows = list.map(m => {
       const row = h('div', { class: 'mrow' + (m.read ? '' : ' unread') + (m.id === this.selId ? ' sel' : ''), dataset: { id: m.id } },
         h('span', { class: 'mrow-dot' }),
@@ -114,6 +119,7 @@ class Mail {
           h('div', { class: 'mrow-subj' }, m.subject || '(no subject)'),
           lines ? h('div', { class: 'mrow-prev', style: { WebkitLineClamp: lines } }, preview(m.body, 220)) : null));
       row.addEventListener('click', () => this.select(m.id));
+      dnd.draggable(row, () => { const n = vfs.get(m.id); return n ? fileToPayload(n) : null; });
       row.addEventListener('dblclick', e => this.open(m, e.altKey));
       return row;
     });
@@ -160,7 +166,7 @@ class Mail {
     this.render();
     this.root.scrollTop = 0;
   }
-  markRead(m) { if (D().account.markRead && !m.read) { m.read = true; mail.commit({ id: m.id }); } }
+  markRead(m) { if (account().markRead && !m.read) updateMessage(m.id, { read: true }); }
   back() { this.msgId = null; this.render(); this.root.querySelector('.mrow.sel')?.scrollIntoView({ block: 'nearest' }); }
   openBox(id, newWindow = false) {
     if (newWindow) { this.ctx.open('mail', { box: id }); return; }
@@ -192,51 +198,45 @@ class Mail {
   }
   move(m, box) {
     if (!m || m.box === box) return;
-    m.box = box;
-    if (box === 'junk' || box === 'trash') m.flagged = false;
-    mail.commit({ id: m.id });
-    if (this.box !== 'flagged' || !m.flagged) this.afterRemoval(m);
+    const unflag = (box === 'junk' || box === 'trash') && m.flagged;
+    if (unflag) updateMessage(m.id, { flagged: false });
+    moveMessage(m.id, box);
+    if (this.box !== 'flagged' || !m.flagged || unflag) this.afterRemoval(m);
   }
   archive(m) { this.move(m, 'archive'); toast('Archived'); }
   async trash(m) {
     if (!m) return;
     if (m.box === 'trash') {
       if (!(await this.ctx.confirm({ title: 'Delete this message for good?', message: `“${m.subject}” will be removed. This can’t be undone.`, ok: 'Delete', danger: true }))) return;
-      D().messages = D().messages.filter(x => x !== m);
-      mail.commit({ id: m.id });
+      deleteMessage(m.id);
       this.afterRemoval(m);
     } else this.move(m, 'trash');
   }
-  flag(m) { m.flagged = !m.flagged; mail.commit({ id: m.id }); }
-  toggleRead(m) { m.read = !m.read; mail.commit({ id: m.id }); }
+  flag(m) { updateMessage(m.id, { flagged: !m.flagged }); }
+  toggleRead(m) { updateMessage(m.id, { read: !m.read }); }
   junk(m) { this.move(m, m.box === 'junk' ? 'inbox' : 'junk'); }
   async emptyTrash() {
     const n = inBox('trash').length;
     if (!n || !(await this.ctx.confirm({ title: `Erase ${n} message${n === 1 ? '' : 's'} in Trash?`, message: 'This can’t be undone.', ok: 'Empty Trash', danger: true }))) return;
-    D().messages = D().messages.filter(x => x.box !== 'trash');
-    mail.commit({});
+    inBox('trash').forEach(m => deleteMessage(m.id));
   }
   async newMailbox() {
     const name = await this.ctx.prompt({ title: 'New Mailbox', message: 'Mailboxes keep messages you move into them.', value: 'Untitled', ok: 'Create' });
     if (!name) return;
-    const f = { id: newId('f'), name };
-    D().folders.push(f);
-    mail.commit({});
-    this.openBox(f.id);
+    this.openBox(newMailbox(name));
   }
   saveAttachment(m, i) {
     const a = m.attachments[i];
     if (!a) return null;
     if (a.vfsId && vfs.get(a.vfsId)) return vfs.get(a.vfsId);
     const n = vfs.create('downloads', a.name, { kind: a.kind, content: a.content || '' });
-    a.vfsId = n.id;
-    mail.commit({ id: m.id });
+    updateMessage(m.id, { attachments: m.attachments.map((x, j) => (j === i ? { ...x, vfsId: n.id } : x)) });
     return n;
   }
   openAttachment(m, i) { const n = this.saveAttachment(m, i); if (n) this.ctx.openNode(n); }
 
   reply(m, all = false) {
-    const mine = D().account.email;
+    const mine = account().email;
     const to = m.box === 'sent' ? m.to : [m.from];
     const cc = all ? [...m.to, ...(m.cc || [])].filter(a => a.email !== mine && !to.some(t => t.email === a.email)) : [];
     this.ctx.open('mail', { compose: { to: formatAddresses(to), cc: formatAddresses(cc), subject: /^re:/i.test(m.subject) ? m.subject : 'Re: ' + m.subject, body: quote(m), replyTo: m.id } });
@@ -254,12 +254,17 @@ class Mail {
 
   // ------------------------------------------------------------------ compose (a document window)
   startCompose(c) {
-    const acc = D().account;
+    const acc = account();
     this.compose = { id: c.id || null, to: c.to || '', cc: c.cc || '', subject: c.subject || '', body: c.body ?? '', attachments: c.attachments || [], replyTo: c.replyTo || null, priority: c.priority || 'normal', receipt: !!c.receipt, signature: c.signature ?? true };
     if (!c.id && this.compose.signature && acc.signature && !c.keepBody) this.compose.body = '\n\n' + acc.signature + this.compose.body;
     this.dirty = false;
   }
-  editDraft(m) { this.ctx.open('mail', { compose: { id: m.id, to: formatAddresses(m.to), cc: formatAddresses(m.cc), subject: m.subject, body: m.body, attachments: m.attachments, keepBody: true } }); }
+  draftFields(m) { return { id: m.id, to: formatAddresses(m.to), cc: formatAddresses(m.cc), subject: m.subject, body: m.body, attachments: m.attachments.map(a => ({ ...a })), priority: m.priority, receipt: m.receipt, replyTo: m.replyTo, keepBody: true }; }
+  editDraft(m) {
+    const open = wm.list().find(w => w.appId === 'mail' && w.inst.compose?.id === m.id); // already being written
+    if (open) { wm.focus(open.id); return; }
+    this.ctx.open('mail', { compose: this.draftFields(m) });
+  }
   renderCompose() {
     const c = this.compose;
     this.ctx.setTitle(c.subject || 'New Message');
@@ -302,21 +307,20 @@ class Mail {
     this.draftT = setTimeout(() => this.saveDraft(true), 1500);
     this.emitT ||= requestAnimationFrame(() => { this.emitT = 0; this.emit(); });
   }
-  composedMessage(box) {
-    const c = this.compose, acc = D().account;
-    return { box, date: Date.now(), from: { name: acc.name, email: acc.email }, to: parseAddresses(c.to), cc: parseAddresses(c.cc), subject: c.subject.trim(), body: c.body, read: true, flagged: false, attachments: c.attachments.map(a => ({ ...a })), priority: c.priority };
+  composedMessage() {
+    const c = this.compose, acc = account();
+    return { date: Date.now(), from: { name: acc.name, email: acc.email }, to: parseAddresses(c.to), cc: parseAddresses(c.cc), subject: c.subject.trim(), body: c.body, read: true, flagged: false, attachments: c.attachments.map(a => ({ ...a })), priority: c.priority, receipt: c.receipt, replyTo: c.replyTo };
   }
   saveDraft(quiet = false) {
     clearTimeout(this.draftT);
     const c = this.compose;
-    if (!c.to.trim() && !c.subject.trim() && !c.body.replace(D().account.signature, '').trim() && !c.id) return;
+    if (!c.to.trim() && !c.subject.trim() && !c.body.replace(account().signature, '').trim() && !c.id) return;
     const existing = c.id && msg(c.id);
-    const m = this.composedMessage('drafts');
-    if (existing) Object.assign(existing, m);
-    else { c.id = newId('m'); D().messages.push({ id: c.id, ...m }); }
+    const m = this.composedMessage();
+    if (existing) { updateMessage(c.id, m); if (existing.box !== 'drafts') moveMessage(c.id, 'drafts'); }
+    else c.id = createMessage('drafts', m).id;
     this.dirty = false;
     this.savedAt = Date.now();
-    mail.commit({ id: c.id });
     this.emit();
     if (!quiet) toast('Saved to Drafts');
   }
@@ -328,11 +332,10 @@ class Mail {
     if (bad.length) { await this.ctx.confirm({ title: 'Check the addresses', message: `“${bad[0].email}” doesn’t look like an email address.`, ok: 'OK' }); return; }
     if (!c.subject.trim() && !(await this.ctx.confirm({ title: 'Send without a subject?', ok: 'Send' }))) return;
     clearTimeout(this.draftT);
-    const m = { id: newId('m'), ...this.composedMessage('sent') };
-    D().messages = D().messages.filter(x => x.id !== c.id);
-    D().messages.push(m);
-    if (c.replyTo && msg(c.replyTo)) msg(c.replyTo).replied = true;
-    mail.commit({ id: m.id });
+    let m;
+    if (c.id && msg(c.id)) { updateMessage(c.id, this.composedMessage()); moveMessage(c.id, 'sent'); m = msg(c.id); } // the draft file becomes the sent message
+    else m = createMessage('sent', this.composedMessage());
+    if (c.replyTo && msg(c.replyTo)) updateMessage(c.replyTo, { replied: true });
     this.dirty = false;
     this.sent = true;
     toast('Message sent');
@@ -343,7 +346,7 @@ class Mail {
     const c = this.compose;
     if (ask && (c.body.trim() || c.subject.trim()) && !(await this.ctx.confirm({ title: 'Discard this message?', message: 'The draft will be deleted.', ok: 'Discard', danger: true }))) return;
     clearTimeout(this.draftT);
-    if (c.id) { D().messages = D().messages.filter(x => x.id !== c.id); mail.commit({}); }
+    if (c.id && msg(c.id)) deleteMessage(c.id);
     this.dirty = false;
     this.ctx.close();
   }
@@ -375,7 +378,7 @@ class Mail {
 
   // ------------------------------------------------------------------ drops
   acceptsDrop(p) {
-    if (p.type === 'file') { const n = vfs.get(p.id); return !!n && n.type !== 'dir'; }
+    if (p.type === 'file') { const n = vfs.get(p.id); return !!n && n.type !== 'dir' && !(n.kind === 'mail' && !this.compose && (this.box === 'flagged' || msg(n.id)?.box === this.box)); }
     return p.type === 'link' || p.type === 'text';
   }
   onDrop(p) {
@@ -384,6 +387,7 @@ class Mail {
       else { const t = p.type === 'link' ? `${p.title ? p.title + '\n' : ''}${p.url}` : p.text; this.insertText(t); }
       return;
     }
+    if (p.type === 'file' && vfs.get(p.id)?.kind === 'mail') { moveMessage(p.id, this.box); toast(`Moved to ${boxName(this.box)}`); return; } // a message file: file it in this mailbox
     if (p.type === 'file') { const n = vfs.get(p.id); this.ctx.open('mail', { compose: { subject: n.name.replace(/\.[^.]+$/, ''), attachments: [{ name: n.name, kind: n.kind, vfsId: n.id, content: n.kind === 'link' ? n.url : n.content }] } }); }
     else this.ctx.open('mail', { compose: { subject: p.type === 'link' ? p.title || p.url : '', body: '\n\n' + (p.type === 'link' ? p.url : p.text) } });
   }
@@ -437,7 +441,7 @@ class Mail {
     return { scope: 'mail', sections: this.compose ? this.composeInspector() : this.boxInspector() };
   }
   boxInspector() {
-    const m = msg(this.selId), acc = D().account;
+    const m = msg(this.selId), acc = account();
     const reading = !!this.msgId;
     const list = this.visible();
     const idx = list.findIndex(x => x.id === (this.msgId || this.selId));
@@ -491,20 +495,21 @@ class Mail {
     if (m) {
       const c = byEmail(m.from.email);
       sections.push({ title: 'Sender & Recipients', collapsed: true, fields: [
-        { type: 'info', id: 'people', rows: [['From', nameFor(m.from)], ['Address', m.from.email], ['To', m.to.map(nameFor).join(', ') || '—'], ['Cc', m.cc?.map(nameFor).join(', ') || '—'], ['Date', longWhen(m.date)], ['Mailbox', boxName(m.box)]] },
+        { type: 'info', id: 'people', rows: [['From', nameFor(m.from)], ['Address', m.from.email], ['To', m.to.map(nameFor).join(', ') || '—'], ['Cc', m.cc?.map(nameFor).join(', ') || '—'], ['Date', longWhen(m.date)], ['Mailbox', boxName(m.box)], ['File', vfs.pathOf(m.id)]] },
         { type: 'buttons', id: 'pacts', grow: true, buttons: [
           c ? { label: 'Contact', icon: 'user', action: () => this.ctx.open('contacts', { id: c.id }) } : { label: 'Add Contact', icon: 'user-plus', disabled: m.from.email === acc.email, action: () => { const n = addContact({ name: m.from.name || m.from.email, email: m.from.email }); toast(`Added ${n.name} to Contacts`); } },
           { label: 'Message', icon: 'message-circle', disabled: m.from.email === acc.email, action: () => this.messageContact(m.from) },
         ] },
+        { type: 'buttons', id: 'fileacts', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: m.folder }) }] },
       ] });
     }
     sections.push({ title: 'Account', collapsed: true, fields: [
-      { type: 'text', id: 'aname', label: 'Your name', value: acc.name, onChange: v => { acc.name = v.trim() || acc.name; mail.commit({}); } },
-      { type: 'text', id: 'aemail', label: 'Address', value: acc.email, onChange: v => { acc.email = v.trim() || acc.email; mail.commit({}); } },
-      { type: 'textarea', id: 'sig', label: 'Signature', rows: 3, value: acc.signature, onChange: v => { acc.signature = v; mail.commit({}); } },
-      { type: 'segmented', id: 'pl', label: 'Preview lines', value: acc.preview, options: [0, 1, 2, 3].map(n => ({ value: n, label: n ? String(n) : 'None' })), onChange: v => { acc.preview = v; mail.commit({}); } },
-      { type: 'toggle', id: 'mr', label: 'Mark read when opened', value: acc.markRead, onChange: v => { acc.markRead = v; mail.commit({}); } },
-      { type: 'toggle', id: 'sim', label: 'Simulate replies', value: acc.simulate, onChange: v => { acc.simulate = v; mail.commit({}); } },
+      { type: 'text', id: 'aname', label: 'Your name', value: acc.name, onChange: v => { acc.name = v.trim() || acc.name; saveAccount(); } },
+      { type: 'text', id: 'aemail', label: 'Address', value: acc.email, onChange: v => { acc.email = v.trim() || acc.email; saveAccount(); } },
+      { type: 'textarea', id: 'sig', label: 'Signature', rows: 3, value: acc.signature, onChange: v => { acc.signature = v; saveAccount(); } },
+      { type: 'segmented', id: 'pl', label: 'Preview lines', value: acc.preview, options: [0, 1, 2, 3].map(n => ({ value: n, label: n ? String(n) : 'None' })), onChange: v => { acc.preview = v; saveAccount(); } },
+      { type: 'toggle', id: 'mr', label: 'Mark read when opened', value: acc.markRead, onChange: v => { acc.markRead = v; saveAccount(); } },
+      { type: 'toggle', id: 'sim', label: 'Simulate replies', value: acc.simulate, onChange: v => { acc.simulate = v; saveAccount(); } },
       { type: 'buttons', id: 'boxacts', grow: true, buttons: [
         { label: 'New Mailbox…', icon: 'folder-plus', action: () => this.newMailbox() },
         { label: 'Empty Trash', icon: 'trash', disabled: !inBox('trash').length, action: () => this.emptyTrash() },
@@ -513,7 +518,7 @@ class Mail {
     return sections;
   }
   composeInspector() {
-    const c = this.compose, acc = D().account;
+    const c = this.compose, acc = account();
     const toList = parseAddresses(c.to), ccList = parseAddresses(c.cc);
     const contacts = sortedContacts().filter(p => p.email).sort((a, b) => (b.favorite - a.favorite) || a.name.localeCompare(b.name));
     return [

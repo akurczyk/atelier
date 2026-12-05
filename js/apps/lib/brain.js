@@ -15,6 +15,7 @@ import { tryCalc } from '../../core/mathparse.js';
 import { flush, load } from '../../core/storage.js';
 import { stripHtml } from '../../core/util.js';
 import { people, me } from './people.js';
+import { events as calEvents } from './calstore.js';
 import { mail } from './mailstore.js';
 import { player } from './synth.js';
 import { ALBUMS, TRACKS, PLAYLISTS, albumById } from './music-catalog.js';
@@ -311,7 +312,7 @@ function restoreNode(sn, parentId = sn.parent) {
   sn.kids.forEach(k => restoreNode(k, n.id));
   return n;
 }
-function calendarData() { flush(); return load('calendar', null); }
+function calendarData() { return { events: calEvents() }; } // .ics files in Home/Calendar
 async function calendarWin(agent, date) {
   let w = others(agent).find(x => x.appId === 'calendar');
   if (w) { wm.focus(w.id); return w; }
