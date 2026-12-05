@@ -12,6 +12,12 @@
 //       a second line of the same message is indented by four spaces
 //   2026-12-04 12:31 · c-sam: [file f-1a2b "Alpine Lake.svg"]
 //   2026-12-04 12:32 · me: [link https://example.org "A page"]
+//       [reactions ❤️ c-sam, 😂 c-ines]          (reactions: emoji + who, under the message)
+//   2026-12-04 12:33 · c-sam: [reply #3 "Wow. That light!"] Right?!   (a reply to message 3)
+//   2026-12-04 12:34 · me: [voice f-9c1d "Voice Note.ogg" 7s]          (a voice note: an audio file)
+//
+// A shared photo album is a header line, `Album: Family`: the smart folder
+// Home/Pictures/Albums/<name> (album:"<name>") collects the photos shared in the conversation.
 //
 // Participants are contact ids ('me' is you). Unread count, the unsent draft and read
 // receipts are not part of the transcript: they live in the node's meta
@@ -25,13 +31,20 @@ const q = s => String(s || '').replace(/"/g, '”').replace(/[\r\n]+/g, ' ');
 
 function attText(a) {
   if (a.type === 'link') return `[link ${a.url} "${q(a.title || '')}"]`;
+  if (a.type === 'voice') return `[voice ${a.id || '-'} "${q(a.name || '')}" ${Math.round(a.secs || 0)}s]`;
   return `[file ${a.id || '-'} "${q(a.name || '')}"]`;
 }
 function parseAtt(s) {
-  const m = /^\[(file|link) (\S+)(?: "(.*)")?\]$/.exec(s.trim());
+  const m = /^\[(file|link|voice) (\S+)(?: "(.*?)")?(?: (\d+)s)?\]$/.exec(s.trim());
   if (!m) return null;
-  return m[1] === 'link' ? { type: 'link', url: m[2], title: m[3] || '' } : { type: 'file', id: m[2] === '-' ? null : m[2], name: m[3] || '' };
+  if (m[1] === 'link') return { type: 'link', url: m[2], title: m[3] || '' };
+  const a = { type: m[1], id: m[2] === '-' ? null : m[2], name: m[3] || '' };
+  if (m[1] === 'voice') a.secs = parseInt(m[4], 10) || 0;
+  return a;
 }
+const short = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 59) + '…' : t; };
+/** What a reply quotes: the start of the message's text, or its attachment's name. */
+export const quoteOf = m => (!m ? '' : m.att ? (m.att.type === 'voice' ? 'Voice note' : m.att.name || m.att.title || m.att.url || 'Attachment') : short(m.text));
 
 /** Conversation → file text. `nameOf(id)` adds readable names next to contact ids. */
 export function formatChat(c, nameOf = () => '') {
@@ -41,17 +54,27 @@ export function formatChat(c, nameOf = () => '') {
     `Pinned: ${c.pinned ? 'yes' : 'no'}`,
     `Muted: ${c.muted ? 'yes' : 'no'}`,
     c.bubble ? `Bubble: ${c.bubble}` : null,
+    c.album ? `Album: ${q(c.album)}` : null,
     `Text-Size: ${c.textSize || 14}`,
   ].filter(Boolean);
-  const lines = c.msgs.map(m => `${stamp(m.t)} · ${m.from}: ` + (m.att ? attText(m.att) : String(m.text || '').split('\n').join('\n    ')));
+  const lines = c.msgs.map(m => {
+    let reply = '';
+    if (m.replyTo) {
+      const i = c.msgs.findIndex(x => x.id === m.replyTo);
+      reply = `[reply #${i >= 0 ? i + 1 : '?'} "${q(short(i >= 0 ? quoteOf(c.msgs[i]) : m.replyQuote))}"] `;
+    }
+    const reacts = m.reactions?.length ? `\n    [reactions ${m.reactions.map(r => `${r.e} ${r.by}`).join(', ')}]` : '';
+    return `${stamp(m.t)} · ${m.from}: ` + reply + (m.att ? attText(m.att) : String(m.text || '').split('\n').join('\n    ')) + reacts;
+  });
   return head.join('\n') + '\n\n' + lines.join('\n') + (lines.length ? '\n' : '');
 }
 
-/** File text → { title, people, pinned, muted, bubble, textSize, msgs: [{ id, from, text, t, att? }] }. */
+/** File text → { title, people, pinned, muted, bubble, album, textSize,
+ *  msgs: [{ id, from, text, t, att?, replyTo?, replyQuote?, reactions? }] }. */
 export function parseChat(text) {
   const s = String(text || '').replace(/\r\n/g, '\n');
   const cut = s.indexOf('\n\n');
-  const hasHead = cut >= 0 ? /^[\w-]+:/.test(s) : /^(Title|With|Pinned|Muted|Bubble|Text-Size):/m.test(s);
+  const hasHead = cut >= 0 ? /^[\w-]+:/.test(s) : /^(Title|With|Pinned|Muted|Bubble|Album|Text-Size):/m.test(s);
   const head = hasHead ? (cut < 0 ? s : s.slice(0, cut)) : '', body = hasHead ? (cut < 0 ? '' : s.slice(cut + 2)) : s;
   const h = {};
   for (const line of head.split('\n')) { const m = /^([\w-]+):\s?(.*)$/.exec(line); if (m) h[m[1].toLowerCase()] = m[2].trim(); }
@@ -60,10 +83,16 @@ export function parseChat(text) {
   for (const line of body.split('\n')) {
     const m = /^(\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?) · ([^:\s]+): ?(.*)$/.exec(line);
     if (m) {
-      const att = parseAtt(m[3]);
-      cur = { id: 'm' + msgs.length, from: m[2], t: unstamp(m[1]), text: att ? '' : m[3] };
+      let rest = m[3], reply = null;
+      const r = /^\[reply #(\d+|\?)(?: "(.*?)")?\] ?([\s\S]*)$/.exec(rest);
+      if (r) { reply = { n: r[1] === '?' ? null : parseInt(r[1], 10), quote: r[2] || '' }; rest = r[3]; }
+      const att = parseAtt(rest);
+      cur = { id: 'm' + msgs.length, from: m[2], t: unstamp(m[1]), text: att ? '' : rest };
       if (att) cur.att = att;
+      if (reply) { cur.replyTo = reply.n ? 'm' + (reply.n - 1) : null; cur.replyQuote = reply.quote; if (!cur.replyTo) cur.replyTo = 'gone'; }
       msgs.push(cur);
+    } else if (cur && /^( {4}|\t)\[reactions (.*)\]$/.test(line)) {
+      cur.reactions = /\[reactions (.*)\]$/.exec(line)[1].split(',').map(x => x.trim().split(/\s+/)).filter(x => x.length >= 2).map(([e, by]) => ({ e, by }));
     } else if (cur && !cur.att && /^( {4}|\t)/.test(line)) cur.text += '\n' + line.replace(/^( {4}|\t)/, '');
   }
   return {
@@ -71,6 +100,7 @@ export function parseChat(text) {
     people: (h.with || '').replace(/\([^)]*\)/g, '').split(',').map(x => x.trim().split(/\s+/)[0]).filter(x => x && x !== 'me'),
     pinned: yes(h.pinned), muted: yes(h.muted),
     bubble: /^#[0-9a-f]{3,8}$/i.test(h.bubble || '') ? h.bubble : null,
+    album: h.album || null,
     textSize: Math.min(20, Math.max(12, parseInt(h['text-size'], 10) || 14)),
     msgs,
   };
