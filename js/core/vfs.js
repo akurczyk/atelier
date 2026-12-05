@@ -57,8 +57,19 @@ window.addEventListener('pagehide', () => {
 });
 const emit = (type, id) => { gen++; persist(); bus.emit('vfs', { type, id }); };
 
+// Kinds that apps add: vfs.registerKind({ ext: ['task'], kind: 'task', label: 'Task', app: 'tasks', icon: 'check' }).
+// Call it at module top level (before files are created). `app` opens files of that kind.
+const EXT_KINDS = new Map(), KIND_INFO = new Map();
+export function registerKind({ ext = [], kind, label, app, icon }) {
+  for (const e of [].concat(ext)) EXT_KINDS.set(String(e).toLowerCase(), kind);
+  KIND_INFO.set(kind, { kind, label, app, icon });
+  if (label) KIND_LABEL[kind] = label;
+}
+export const kindInfo = kind => KIND_INFO.get(kind) || null;
+
 export function kindFromName(name) {
   const ext = (name.split('.').pop() || '').toLowerCase();
+  if (EXT_KINDS.has(ext)) return EXT_KINDS.get(ext);
   if (['svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'heic'].includes(ext)) return 'image';
   if (['doc', 'html', 'rtf'].includes(ext)) return 'doc';
   if (['url', 'webloc'].includes(ext)) return 'link';
@@ -353,6 +364,8 @@ function readBlob(id) {
 
 // ------------------------------------------------------------------------------ the API
 export const vfs = {
+  registerKind,
+  kindInfo,
   /** Load the node map from IndexedDB (migrating the old localStorage copy once). */
   async init() {
     let rec = null;

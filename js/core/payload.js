@@ -26,7 +26,7 @@ export function payloadIcon(p, size = 18) {
     const n = vfs.get(p.id);
     if (n?.appIcon && apps[n.appIcon]) return appIcon(apps[n.appIcon], Math.max(size, 36));
     if (n?.kind === 'image' || n?.thumb) { const src = vfs.imageURL(n); if (src) return h('img', { src, alt: '' }); }
-    return icon(n?.icon || KIND_ICON[n?.kind || p.kind] || 'file', size);
+    return icon(n?.icon || KIND_ICON[n?.kind || p.kind] || vfs.kindInfo(n?.kind || p.kind)?.icon || 'file', size);
   }
   if (p?.type === 'link') return icon('link', size);
   if (p?.type === 'app') return appIcon(apps[p.id] || { id: p.id, icon: p.icon }, Math.max(size, 36));

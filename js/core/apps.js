@@ -6,6 +6,7 @@
 //   serialize()                     → params that reopen the window in the same state
 //   unmount(), focus(), acceptsDrop(payload), onDrop(payload, {x, y})
 // and emits ctx.emit('selectionchange', selection) whenever its selection changes.
+import { vfs } from './vfs.js';
 import files from '../apps/files.js';
 import editor from '../apps/editor.js';
 import browser from '../apps/browser.js';
@@ -46,6 +47,8 @@ export function appForNode(node) {
   if (node.kind === 'image' && node.meta?.drawing) return 'draw'; // drawings stay editable
   if (node.kind === 'text' && node.meta?.note) return 'notes';     // notes open in Notes
   if (node.meta?.companion) return 'assistant';                   // Companion chats
+  const reg = vfs.kindInfo(node.kind)?.app;                       // kinds registered by apps
+  if (reg && apps[reg]) return reg;
   return { dir: 'files', image: 'viewer', pdf: 'viewer', doc: 'editor', text: 'editor', link: 'browser',
     contact: 'contacts', event: 'calendar', mail: 'mail', chat: 'messages', audio: 'voicememos', video: 'video', app: 'files' }[node.kind] || (node.virtual ? 'files' : 'editor');
 }

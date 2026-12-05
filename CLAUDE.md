@@ -104,6 +104,15 @@ simplified and all their data is fake. See README.md for the user-facing tour.
     `onSelectMany(ids)`. With several items selected the inspector shows an "N Selected" section
     with the actions that apply to all of them (and drag/drop moves them together).
 
+## The file system (read docs/vfs-api.md before touching data)
+
+Files carry **properties** (built-in, derived by per-kind extractors, stored by the user), anything
+can be found with a small **query language** (`kind:image album:Lisbon`, `tag:red`, `is:unread`,
+`modified:week`), **smart folders** are saved queries, apps **mount** virtual folders of their own
+objects (Home/Applications is one), documents keep **versions**, binary files are **blobs**. All of it
+is persisted in IndexedDB; `vfs.init()` is async. Apps add file kinds with `vfs.registerKind`. Prefer
+expressing app data as files + properties + smart folders over private stores.
+
 ## Architecture map
 
 - `index.html` loads the CSS files (tokens, shell, window, inspector, apps, launcher, icons, dock,
