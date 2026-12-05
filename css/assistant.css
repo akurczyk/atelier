@@ -87,3 +87,23 @@
 .ai-send:active { transform: scale(.92); }
 .ai-send.stop { background: var(--fg-2); }
 .win-body.app-assistant.drop-hover .ai-field { border-color: var(--ai); box-shadow: 0 0 0 3px var(--ai-soft); }
+
+/* links to files in replies: [name](node:id) */
+.ai-link { color: var(--ai); text-decoration: none; font-weight: 500; border-radius: 4px; }
+.ai-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ai-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* a plan shown before a multi-step request runs */
+.ai-plan { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 2px; padding: 6px; border-radius: 12px; background: var(--bg-sunken); box-shadow: inset 0 0 0 1px var(--line); }
+.ai-plan-it { display: flex; align-items: center; gap: 9px; padding: 5px 7px; border-radius: 8px; font-size: var(--fs-sm); color: var(--fg); transition: background var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+.ai-plan-box { display: grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--fg-3); color: #fff; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.ai-plan-box .ai-spin { width: 10px; height: 10px; }
+.ai-plan-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-plan-it.s-run { background: var(--hover); }
+.ai-plan-it.s-run .ai-plan-box { border-color: var(--ai); color: var(--ai); }
+.ai-plan-it.s-ok .ai-plan-box { background: var(--success); border-color: var(--success); }
+.ai-plan-it.s-ok .ai-plan-tx { color: var(--fg-2); }
+.ai-plan-it.s-fail .ai-plan-box { background: var(--danger); border-color: var(--danger); }
+.ai-plan-it.s-skip { opacity: .55; }
+.ai-plan-it.s-skip .ai-plan-tx { text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) { .ai-plan-it, .ai-plan-box { transition: none; } }

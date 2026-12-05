@@ -1,8 +1,10 @@
 // Companion: a (faked, fully local) assistant that can drive the whole system. Every chat is a
 // document window — the window is only the transcript and the line you type into. The chat
 // list, suggestions, what the assistant sees, its settings and history live in the inspector.
-// Understanding and actions live in lib/brain.js; this file streams replies and shows the
-// steps the assistant takes as chips (with Undo where possible).
+// Understanding and actions live in lib/brain.js (+ lib/intents/*); this file streams replies,
+// shows the steps the assistant takes as chips (with Undo where possible), shows multi-step
+// requests as a plan checklist first, and runs scheduled routines (lib/intents/routines.js)
+// headlessly, posting what they did into the "Routines" chat.
 import { h, toast } from '../core/util.js';
 import { wm } from '../core/wm.js';
 import { bus } from '../core/bus.js';
@@ -12,12 +14,13 @@ import { icon } from '../core/icons.js';
 import { appIcon } from '../core/appicons.js';
 import { KIND_ICON } from '../core/payload.js';
 import { makeStore, newId, shortWhen } from './lib/store.js';
-import { handle, timers, suggestionsFor, docOfWindow, norm } from './lib/brain.js';
+import { handle, timers, suggestionsFor, docOfWindow, norm, nodesOfWindow } from './lib/brain.js';
+import { registerRoutinesFolder, setRoutineRunner, routineNodes, readRoutine, updateRoutine, isRoutine, isDue, nextText } from './lib/intents/routines.js';
 import { formatCompanion, parseCompanion, companionName, isCompanionNode, companionTitle } from './lib/companionfile.js';
 
 // Preferences live in a small store; every chat is a file, Home/Companion/<Title>.companion
 // (lib/companionfile.js). A new chat is a draft in memory until you first ask something.
-const store = makeStore('assistant', () => ({ prefs: { tone: 'friendly', speed: 'normal', confirm: true, steps: true }, chats: [] }));
+const store = makeStore('assistant', () => ({ prefs: { tone: 'friendly', speed: 'normal', confirm: true, steps: true, plan: true }, chats: [] }));
 const P = () => store.data.prefs;
 const DIR = 'companion';
 const userMsgs = c => c.msgs.filter(m => m.role === 'user');
@@ -36,6 +39,7 @@ vfs.registerFolder({
     add(dir, companionName('Open Mail and Calendar side by side'), { content: formatCompanion(chat), meta: { companion: true }, created: t, modified: t + 6e4 });
   },
 });
+registerRoutinesFolder(); // Home/Companion/Routines (after Home/Companion: seeding follows registration order)
 
 const cache = new Map();  // node id → { chat, text }: parsed once, re-parsed when the file changes
 const drafts = new Map(); // draft id → chat that has no file yet
@@ -119,22 +123,119 @@ function makeChat() {
   return c;
 }
 
+const cap = t => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** The agent the brain talks to. `self` is the chat window (absent when a routine runs headlessly). */
+function makeAgent({ chat, msg, att = [], out, chips, self = null, stepMs = 0 }) {
+  const paint = () => self?.paint(msg);
+  return {
+    msg,
+    prefs: P(),
+    text: '',
+    get selfId() { return self ? self.ctx.id : null; },
+    chatId: chat.id,
+    ctxWin: () => contextWindow(),
+    lastWin: () => (self?.lastWinId && wm.get(self.lastWinId)) || null,
+    setLast: w => { if (self && w?.id) self.lastWinId = w.id; },
+    attachments: () => (att.length ? att : [...chat.msgs].reverse().find(m => m.role === 'user' && m.att?.length)?.att || []),
+    say: t => { if (t) out.push(t); },
+    chips: list => list.forEach(x => chips.push(typeof x === 'string' ? { label: x } : x)),
+    refresh: () => self?.ctx.refresh(),
+    fire: fireTimer,
+    newChat: () => (self ? self.newChat() : wm.open('assistant', { new: true })),
+    clearChat: () => { if (self) self.clearAfter = true; },
+    confirm: async o => { if (!P().confirm) return true; if (!self) return !o.danger; wm.focus(self.ctx.id); return self.ctx.confirm(o); },
+    undoLast: () => (self ? self.undoLast(msg) : null),
+    // several clauses: show them as a checklist first (Run / Edit / Cancel)
+    plan: self ? items => {
+      msg.plan = { items: items.map(t => ({ text: cap(t), state: 'todo' })) };
+      out.push(`Here’s the plan — ${items.length} steps. Shall I go ahead?`);
+      chips.push({ label: 'Run', ask: '__plan_run' }, { label: 'Edit', ask: '__plan_edit' }, { label: 'Cancel', ask: '__plan_cancel' });
+    } : null,
+    step: async (label, fn, o = {}) => {
+      const st = { id: newId('s'), label, state: 'run', icon: o.icon || null };
+      msg.steps.push(st);
+      paint();
+      if (stepMs && !self?.stopReq) await sleep(stepMs);
+      let res;
+      try { res = await fn(); }
+      catch (e) { st.state = 'fail'; st.label = label.replace(/…$/, '') + ' — failed'; paint(); throw e; }
+      st.state = 'ok';
+      try { st.label = typeof o.done === 'function' ? o.done(res) : (o.done || label.replace(/…$/, '')); } catch { st.label = label.replace(/…$/, ''); }
+      if (o.undo) undos.set(st.id, () => o.undo(res));
+      if (o.target) { try { st.target = o.target(res); } catch { /* no target */ } }
+      paint();
+      return res;
+    },
+  };
+}
+
+/** Put a message into a chat without landing between a question and its pending answer. */
+function postInto(c, m) {
+  const busy = c.msgs.findIndex(x => x.pending);
+  if (busy > 0) c.msgs.splice(busy - 1, 0, m); else c.msgs.push(m);
+  c.updated = Date.now();
+  save(c, { alert: true });
+}
+
+// ---- routines: run headlessly, report into Home/Companion/Routines.companion -------------
+function routinesChat() {
+  ensure();
+  let n = vfs.all().find(x => isCompanionNode(x) && x.meta?.routines);
+  if (!n) {
+    const t = Date.now();
+    n = vfs.create(DIR, companionName('Routines'), { content: formatCompanion({ created: t, msgs: [{ role: 'ai', text: 'Your routines report here: what ran, when, and what it did. Routines are documents in Companion/Routines — say “every Monday tidy Downloads” to make one.', t, steps: [], chips: [] }] }), meta: { companion: true, routines: true } });
+  }
+  return chatById(n.id);
+}
+const runningRoutines = new Set();
+async function runRoutineNow(id, why = 'ran on request') {
+  const n = vfs.get(id);
+  if (!isRoutine(n) || runningRoutines.has(id)) return null;
+  runningRoutines.add(id);
+  try {
+    const r = readRoutine(n);
+    const c = routinesChat();
+    const msg = { id: newId('a'), role: 'ai', text: '', steps: [], chips: [], t: Date.now() };
+    const out = [], chips = [];
+    const agent = makeAgent({ chat: c, msg, out, chips });
+    for (const step of r.steps) {
+      try { await handle(step, agent, { plan: false }); } catch (e) { console.warn('[routine]', e); out.push(`“${step}” didn’t work.`); }
+    }
+    msg.text = `**${r.name}** · ${why}\n\n` + (out.join('\n\n') || (msg.steps.length ? 'Done.' : 'Nothing to do.'));
+    msg.chips = [{ label: 'Run again', ask: `__routine_run ${id}` }, ...chips.slice(0, 2)];
+    postInto(chatById(c.id) || c, msg);
+    updateRoutine(id, { lastRun: Date.now() });
+    toast(`Routine “${r.name}” ran`);
+    return msg;
+  } finally { runningRoutines.delete(id); }
+}
+setRoutineRunner(id => runRoutineNow(id));
+// The scheduler: every 30 s, plus once after boot (catching up missed runs and "at login" ones).
+function tickRoutines(boot = false) {
+  for (const n of routineNodes()) {
+    const r = readRoutine(n);
+    if (boot && r.enabled && r.schedule?.login) runRoutineNow(n.id, 'at login');
+    else if (isDue(r, n)) runRoutineNow(n.id, r.scheduleText);
+  }
+}
+(function whenBooted() {
+  if (!window.__atelierBooted) { setTimeout(whenBooted, 300); return; }
+  setTimeout(() => { tickRoutines(true); setInterval(() => tickRoutines(), 30e3); }, 2500);
+})();
+
 // Timers fire even when their chat window is closed: a toast plus a line in the chat.
 function fireTimer(t) {
   toast(`⏰ ${t.timer ? 'Timer done' : 'Reminder'}: ${t.label}`);
   const c = chatById(t.chatId);
   if (c) {
     const m = { id: newId('a'), role: 'ai', alert: true, text: t.timer ? `⏰ **Time’s up** — ${t.label}.` : `⏰ **Reminder:** ${t.label}`, steps: [], chips: [], t: Date.now() };
-    const busy = c.msgs.findIndex(x => x.pending);
-    if (busy > 0) c.msgs.splice(busy - 1, 0, m); else c.msgs.push(m); // never between a question and its answer
-    c.updated = Date.now();
-    save(c, { alert: true });
+    postInto(c, m);
   }
 }
 
 // ---- tiny markdown: **bold**, *italic*, `code`, "• " lists -------------------------------
 const escHTML = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const inline = s => escHTML(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*\*[^*]*$/, '').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const inline = s => escHTML(s).replace(/\[([^\]]+)\]\(node:([^)\s]+)\)/g, (_, t, id) => `<a class="ai-link" href="#" data-node="${id}" title="Open · Alt-click shows it in Files">${t}</a>`).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*\*[^*]*$/, '').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
 function md(text) {
   let html = '', list = false;
   for (const l of String(text || '').split('\n')) {
@@ -153,6 +254,8 @@ class Assistant {
     this.queue = [];
     this.q = '';
     ensure();
+    // a .routine document opens the Routines chat, with that routine highlighted in the inspector
+    if (isRoutine(vfs.get(params.id))) { this.routineSel = params.id; params = { ...params, id: routinesChat()?.id }; }
     let c = chatById(params.id);
     if (!c && !params.new) {
       // reuse the most recent empty chat that isn't open in another window
@@ -196,6 +299,7 @@ class Assistant {
   onVfs(e) {
     if (e.type === 'reset') { cache.clear(); migrated = false; }
     const n = e.id && vfs.get(e.id);
+    if (isRoutine(n)) { this.ctx.refresh(); return; }
     if (e.type !== 'reset' && e.type !== 'remove' && !isCompanionNode(n)) return;
     if (!this.busy && !isDraft(this.chatId)) {
       if (!chatById(this.chatId)) { this.chatId = makeChat().id; this.render(); }
@@ -206,6 +310,25 @@ class Assistant {
   }
   focus() { this.input.focus({ preventScroll: true }); }
   serialize() { return { id: this.chatId }; }
+  /** Shared hooks: the chat file, and no item selection (the transcript has none). */
+  document() { return isDraft(this.chatId) ? null : this.chatId; }
+  selectedNodes() { return []; }
+  getContextMenu(e) {
+    const ln = e.target.closest?.('[data-node]');
+    const n = ln && vfs.get(ln.dataset.node);
+    if (n) return [
+      { label: 'Open', icon: 'external', action: () => (n.type === 'dir' ? wm.open('files', { id: n.id }) : wm.openNode(n)) },
+      { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(n.id) },
+    ];
+    const draft = isDraft(this.chatId);
+    return [
+      { label: 'New Chat', icon: 'plus', action: () => this.newChat() },
+      { label: 'Undo Last Action', icon: 'rotate-ccw', disabled: this.busy, action: () => { const r = this.undoLast(); toast(r ? 'Undid: ' + r : 'Nothing to undo'); this.render(); } },
+      '-',
+      { label: 'Show in Files', icon: 'folder', disabled: draft, action: () => this.ctx.reveal(this.chatId) },
+      { label: 'Clear Chat', icon: 'rotate-ccw', disabled: this.busy, action: () => this.clearChat() },
+    ];
+  }
   get chat() { return chatById(this.chatId) || chatById((this.chatId = makeChat().id)); }
   emit() { this.ctx.emit('selectionchange', { chat: this.chatId, q: this.q }); }
   grow() { this.input.style.height = 'auto'; this.input.style.height = Math.min(140, this.input.scrollHeight) + 'px'; }
@@ -265,8 +388,8 @@ class Assistant {
     this.ask(text, att);
   }
   /** Ask Companion something (also used by suggestion chips and scripts). */
-  async ask(text, att = []) {
-    if (this.busy) { this.queue.push([text, att]); return; }
+  async ask(text, att = [], opts = {}) {
+    if (this.busy) { this.queue.push([text, att, opts]); return; }
     text = String(text || '').trim();
     if (!text && !att.length) return;
     const c = this.chat;
@@ -287,41 +410,10 @@ class Assistant {
     const [tok, stepMs] = SPEED[P().speed] || SPEED.normal;
     await sleep(stepMs ? 280 + stepMs * 0.6 : 0);
     const out = [], chips = [];
-    const self = this;
-    const agent = {
-      prefs: P(),
-      text: '',
-      get selfId() { return self.ctx.id; },
-      chatId: c.id,
-      ctxWin: () => contextWindow(),
-      lastWin: () => (this.lastWinId && wm.get(this.lastWinId)) || null,
-      setLast: w => { if (w?.id) this.lastWinId = w.id; },
-      attachments: () => (att.length ? att : [...c.msgs].reverse().find(m => m.role === 'user' && m.att?.length)?.att || []),
-      say: t => { if (t) out.push(t); },
-      chips: list => list.forEach(x => chips.push(typeof x === 'string' ? { label: x } : x)),
-      refresh: () => this.ctx.refresh(),
-      fire: fireTimer,
-      newChat: () => this.newChat(),
-      clearChat: () => { this.clearAfter = true; },
-      confirm: async o => { if (!P().confirm) return true; wm.focus(this.ctx.id); return this.ctx.confirm(o); },
-      undoLast: () => this.undoLast(msg),
-      step: async (label, fn, o = {}) => {
-        const st = { id: newId('s'), label, state: 'run', icon: o.icon || null };
-        msg.steps.push(st);
-        this.paint(msg);
-        if (stepMs && !this.stopReq) await sleep(stepMs);
-        let res;
-        try { res = await fn(); }
-        catch (e) { st.state = 'fail'; st.label = label.replace(/…$/, '') + ' — failed'; this.paint(msg); throw e; }
-        st.state = 'ok';
-        try { st.label = typeof o.done === 'function' ? o.done(res) : (o.done || label.replace(/…$/, '')); } catch { st.label = label.replace(/…$/, ''); }
-        if (o.undo) undos.set(st.id, () => o.undo(res));
-        if (o.target) { try { st.target = o.target(res); } catch { /* no target */ } }
-        this.paint(msg);
-        return res;
-      },
-    };
-    try { await handle(text || 'summarise this', agent); }
+    const agent = makeAgent({ chat: c, msg, att, out, chips, self: this, stepMs });
+    const plan = !this.skipPlan;
+    this.skipPlan = false;
+    try { await (opts.run ? opts.run(agent) : handle(text || 'summarise this', agent, { plan })); }
     catch (e) { console.warn('[assistant]', e); out.push('Sorry — something went wrong there.'); }
     delete msg.pending;
     await this.stream(msg, out.join('\n\n') || (msg.steps.length ? (msg.steps.every(s => s.state === 'ok') ? 'Done.' : 'That didn’t fully work.') : 'Done.'), tok);
@@ -413,10 +505,14 @@ class Assistant {
     }
     const steps = P().steps && m.steps?.length ? h('div', { class: 'ai-steps' }, m.steps.map(st => this.stepEl(st))) : null;
     const text = m.text ? h('div', { class: 'ai-text' + (streaming ? ' streaming' : ''), html: md(m.text) }) : (m.pending && !m.steps?.length ? h('div', { class: 'ai-typing', 'aria-label': 'Thinking' }, h('i'), h('i'), h('i')) : null);
+    const plan = m.plan?.items?.length ? h('div', { class: 'ai-plan', role: 'list' }, m.plan.items.map(it => h('div', { class: `ai-plan-it s-${it.state}`, role: 'listitem' },
+      h('span', { class: 'ai-plan-box', 'aria-label': it.state === 'ok' ? 'Done' : it.state === 'run' ? 'Running' : it.state === 'fail' ? 'Failed' : it.state === 'skip' ? 'Skipped' : 'To do' },
+        it.state === 'run' ? h('span', { class: 'ai-spin' }) : it.state === 'ok' ? icon('check', 11, 3) : it.state === 'fail' ? icon('x', 10, 3) : null),
+      h('span', { class: 'ai-plan-tx' }, it.text)))) : null;
     const chips = m.chips?.length && !m.pending ? h('div', { class: 'ai-chips' }, m.chips.map(ch => h('button', { class: 'ai-chip', dataset: { ask: ch.ask || ch.label } }, ch.label))) : null;
     return h('div', { class: 'ai-msg bot' + (m.alert ? ' alert' : ''), dataset: { id: m.id } },
       h('div', { class: 'ai-avatar' }, icon(m.alert ? 'timer' : 'sparkle', 15, 2)),
-      h('div', { class: 'ai-body' }, steps, text, chips));
+      h('div', { class: 'ai-body' }, steps, text, plan, chips));
   }
   stepEl(st) {
     const app = apps[st.icon];
@@ -435,8 +531,21 @@ class Assistant {
   onLogClick(e) {
     const u = e.target.closest('[data-undo]');
     if (u) { const st = this.findStep(u.dataset.undo); if (st && this.undoStep(st)) this.render(); return; }
+    const ln = e.target.closest('[data-node]');
+    if (ln) {
+      e.preventDefault();
+      const n = vfs.get(ln.dataset.node);
+      if (!n) { toast('That item is gone'); return; }
+      if (e.altKey) this.ctx.reveal(n.id); else if (n.type === 'dir') wm.open('files', { id: n.id }); else wm.openNode(n);
+      return;
+    }
     const chip = e.target.closest('[data-ask]');
-    if (chip) { if (!this.busy) this.ask(chip.dataset.ask); return; }
+    if (chip) {
+      const ask = chip.dataset.ask;
+      if (/^__plan_/.test(ask)) { const m = this.chat.msgs.find(x => x.id === chip.closest('[data-id]')?.dataset.id); if (m) this.planAction(m, ask.slice(7)); return; }
+      if (!this.busy) this.ask(ask);
+      return;
+    }
     const a = e.target.closest('[data-att]');
     if (a) { const p = JSON.parse(a.dataset.att); wm.openPayload(p.type === 'file' && !vfs.get(p.id) ? null : p); return; }
     const s = e.target.closest('[data-step]');
@@ -445,6 +554,43 @@ class Assistant {
       if (st?.target?.win && wm.get(st.target.win)) wm.focus(st.target.win);
       else if (st?.target?.node && vfs.get(st.target.node)) { const n = vfs.get(st.target.node); n.type === 'dir' ? wm.open('files', { id: n.id }) : wm.openNode(n); }
     }
+  }
+
+  async newRoutine() {
+    const v = await this.ctx.prompt({ title: 'New Routine', message: 'When, and what Companion should do — e.g. “every Monday 09:00 tidy Downloads”, “every day at 18:00 play something calm”, “at login, what’s on my calendar today”.', placeholder: 'every Monday 09:00 tidy Downloads', ok: 'Create' });
+    if (!v) return;
+    this.ask(/^(every|each|at|on|when)\b/i.test(v.trim()) ? v : 'every day 09:00 ' + v);
+  }
+
+  // ------------------------------------------------------------------ plans
+  /** Run / Edit / Cancel a plan shown as a checklist. */
+  planAction(pm, what) {
+    if (!pm.plan || !pm.chips?.some(c => c.ask === '__plan_run')) return;
+    if (what === 'run' && this.busy) return;
+    pm.chips = [];
+    const items = pm.plan.items;
+    if (what === 'cancel') { items.forEach(it => { it.state = 'skip'; }); pm.text += '\n\n*Cancelled — nothing was done.*'; save(this.chat); this.render(false); return; }
+    if (what === 'edit') {
+      save(this.chat);
+      this.render(false);
+      this.input.value = items.map(it => it.text).join('; ');
+      this.skipPlan = true; // the edited version runs straight away
+      this.grow();
+      this.focus();
+      return;
+    }
+    save(this.chat);
+    this.ask('Run the plan', [], { run: async agent => {
+      for (const it of items) {
+        if (this.stopReq || this.dead) { it.state = 'skip'; continue; }
+        it.state = 'run';
+        this.paint(pm);
+        const n0 = agent.msg.steps.length;
+        try { await handle(it.text, agent, { plan: false }); it.state = agent.msg.steps.slice(n0).some(st => st.state === 'fail') ? 'fail' : 'ok'; }
+        catch (e) { console.warn('[assistant] plan step', e); it.state = 'fail'; }
+        this.paint(pm);
+      }
+    } });
   }
 
   // ------------------------------------------------------------------ drops: attach as context
@@ -484,7 +630,9 @@ class Assistant {
     const win = contextWindow();
     const doc = docOfWindow(win);
     const att = this.pending;
-    const sel = doc?.selection ? `“${doc.selection.slice(0, 40).trim()}…”` : win?.appId === 'files' && win.inst.sel?.size ? [...win.inst.sel].map(id => vfs.get(id)?.name).filter(Boolean).join(', ') : null;
+    const selNodes = win ? nodesOfWindow(win) : [];
+    const sel = doc?.selection ? `“${doc.selection.slice(0, 40).trim()}…”` : selNodes.length > 2 ? `${selNodes.length} items` : selNodes.length ? selNodes.map(n => n.name).join(', ') : null;
+    const routines = routineNodes().map(readRoutine);
     const now = Date.now();
     const fmtLeft = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`; };
     const sections = [
@@ -512,12 +660,33 @@ class Assistant {
         timers.length ? { type: 'list', id: 'timers', label: 'Timers & reminders', items: timers.map(t => ({ id: t.id, label: t.label, sub: 'in ' + fmtLeft(t.due - now), icon: 'timer', actions: [{ icon: 'x', title: 'Cancel', action: () => { clearTimeout(t.t); timers.splice(timers.indexOf(t), 1); this.ctx.refresh(); } }] })) } : null,
         { type: 'note', id: 'drop', text: 'Drop files or links on the chat to give Companion something to read.' },
       ] },
+      { title: 'Routines', action: { icon: 'plus', title: 'New Routine…', action: () => this.newRoutine() }, fields: [
+        { type: 'list', id: 'routines', maxRows: 5, empty: 'No routines yet',
+          items: routines.map(r => ({ id: r.id, label: r.name, sub: `${r.scheduleText}${r.enabled ? ' · next ' + nextText(r) : ' · off'}`, icon: r.enabled ? 'repeat' : 'pause', active: r.id === this.routineSel,
+            labelStyle: r.enabled ? null : { opacity: 0.6 },
+            action: () => { this.routineSel = r.id; this.ctx.refresh(); },
+            actions: [{ icon: 'play', title: 'Run Now', action: () => runRoutineNow(r.id) }, { icon: r.enabled ? 'pause' : 'check', title: r.enabled ? 'Turn Off' : 'Turn On', action: () => updateRoutine(r.id, { enabled: !r.enabled }) }],
+            menu: () => [
+              { label: 'Run Now', icon: 'play', action: () => runRoutineNow(r.id) },
+              { label: r.enabled ? 'Turn Off' : 'Turn On', icon: r.enabled ? 'pause' : 'check', action: () => updateRoutine(r.id, { enabled: !r.enabled }) },
+              '-',
+              { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(r.id) },
+              { label: 'Open Routines Chat', icon: 'message-circle', action: () => { const c = routinesChat(); if (c) this.show(c.id); } },
+              '-',
+              { label: 'Delete…', icon: 'trash', danger: true, action: async () => { if (await this.ctx.confirm({ title: `Delete “${r.name}”?`, message: 'The routine file will be deleted.', ok: 'Delete', danger: true })) vfs.remove(r.id); } },
+            ] })) },
+        { type: 'buttons', id: 'routb', grow: true, buttons: [
+          { label: 'New Routine…', icon: 'plus', action: () => this.newRoutine() },
+          { icon: 'message-circle', title: 'Open the Routines chat (results)', action: () => { const c = routinesChat(); if (c) this.show(c.id); } },
+        ] },
+      ] },
       // 3 · collapsed: settings and history
       { title: 'Companion Settings', collapsed: true, fields: [
         { type: 'segmented', id: 'tone', label: 'Personality', value: P().tone, options: [{ value: 'friendly', label: 'Friendly' }, { value: 'concise', label: 'Concise' }, { value: 'playful', label: 'Playful' }], onChange: v => { P().tone = v; store.commit({ prefs: true }); } },
         { type: 'segmented', id: 'speed', label: 'Typing speed', value: P().speed, options: [{ value: 'slow', label: 'Slow' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }, { value: 'instant', label: 'Instant' }], onChange: v => { P().speed = v; store.commit({ prefs: true }); } },
         { type: 'toggle', id: 'confirm', label: 'Ask before deleting, closing many or sending', value: P().confirm, onChange: v => { P().confirm = v; store.commit({ prefs: true }); } },
         { type: 'toggle', id: 'steps', label: 'Show the steps it takes', value: P().steps, onChange: v => { P().steps = v; store.commit({ prefs: true }); } },
+        { type: 'toggle', id: 'plan', label: 'Show plan before multi-step actions', value: P().plan !== false, onChange: v => { P().plan = v; store.commit({ prefs: true }); } },
       ] },
       { title: 'History', collapsed: true, fields: [
         { type: 'info', id: 'hist', rows: [

@@ -11,6 +11,7 @@
 //       [step ok mail win=w-3] Opened Mail
 //       [step undone notes node=f-9] Wrote a note
 //       → Undo that | undo
+//       [plan ok] Open Notes                  (a plan checklist: todo, run, ok, fail, skip)
 //   2026-12-05 10:30 · alert: ⏰ Reminder: stretch
 //
 // The title is the file name. Steps keep their state (ok, fail, undone), icon and target;
@@ -44,6 +45,7 @@ export function formatCompanion(c) {
     text.slice(1).forEach(l => lines.push(IND + l));
     (m.att || []).forEach(a => lines.push(IND + attText(a)));
     (m.steps || []).forEach(st => lines.push(IND + stepText(st)));
+    (m.plan?.items || []).forEach(it => lines.push(IND + `[plan ${it.state === 'run' ? 'todo' : it.state || 'todo'}] ${q(it.text)}`));
     (m.chips || []).forEach(ch => lines.push(IND + '→ ' + q(ch.label) + (ch.ask && ch.ask !== ch.label ? ' | ' + q(ch.ask) : '')));
   }
   return `Started: ${stamp(c.created || Date.now())}\n\n` + lines.join('\n') + (lines.length ? '\n' : '');
@@ -73,6 +75,8 @@ export function parseCompanion(text) {
       const t = /^(node|win)=(.+)$/.exec(x[3]);
       if (t) st.target = { [t[1]]: t[2] };
       cur.steps.push(st);
+    } else if ((x = /^\[plan (todo|ok|fail|skip)\] (.*)$/.exec(l)) && cur.steps) {
+      (cur.plan ||= { items: [] }).items.push({ text: x[2], state: x[1] });
     } else if ((x = /^\[file (\S+) "(.*)"\]$/.exec(l)) && cur.att) cur.att.push({ type: 'file', id: x[1] === '-' ? null : x[1], name: x[2] });
     else if ((x = /^\[link (\S+) "(.*)"\]$/.exec(l)) && cur.att) cur.att.push({ type: 'link', url: x[1], title: x[2] });
     else if ((x = /^\[text "(.*)"\]$/.exec(l)) && cur.att) cur.att.push({ type: 'text', text: x[1] });
