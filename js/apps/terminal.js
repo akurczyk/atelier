@@ -308,11 +308,13 @@ class Terminal {
 
   getMenu() {
     return [
-      { title: 'Shell', items: [
-        { label: 'New Terminal', icon: 'terminal', shortcut: 'Alt+N', action: () => this.ctx.open('terminal', { cwd: this.cwd, scheme: this.scheme }) },
-        { label: 'Open Folder in Files', icon: 'folder', action: () => this.ctx.open('files', { id: this.cwd }), pin: true },
+      { title: 'File', items: [
+        { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('terminal', { cwd: this.cwd, scheme: this.scheme }) },
         '-',
-        { label: 'Clear', icon: 'x', shortcut: 'Mod+K', action: () => this.out.replaceChildren(), pin: true },
+        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: this.cwd }) },
+      ] },
+      { title: 'Edit', items: [
+        { label: 'Clear', icon: 'x', shortcut: 'Mod+K', action: () => this.out.replaceChildren() },
       ] },
       { title: 'View', items: [
         { label: 'Bigger Text', icon: 'zoom-in', shortcut: 'Mod+=', action: () => this.setFont(this.fontSize + 1) },

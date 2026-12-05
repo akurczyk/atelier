@@ -440,8 +440,10 @@ class Editor {
       { title: 'File', items: [
         { label: 'New Document', icon: 'file-plus', shortcut: 'Alt+N', action: () => this.ctx.open('editor', {}) },
         { label: 'Save', icon: 'save', shortcut: 'Mod+S', action: () => this.save() },
+        '-',
         { label: 'Rename…', icon: 'pencil', disabled: !this.node, action: async () => { const v = await this.ctx.prompt({ title: 'Rename Document', value: this.node.name, ok: 'Rename' }); if (v) vfs.rename(this.fileId, v); } },
-        { label: 'Show in Files', icon: 'folder', disabled: !this.node, action: () => this.ctx.open('files', { id: this.node.parent }) },
+        { label: 'Duplicate', icon: 'copy', disabled: !this.node, action: () => this.duplicate() },
+        { label: 'Show in Files', icon: 'folder', disabled: !this.node, action: () => this.ctx.reveal(this.fileId) },
       ] },
       { title: 'Edit', items: [
         { label: 'Undo', shortcut: 'Mod+Z', native: true, action: () => this.exec('undo') },
@@ -459,7 +461,7 @@ class Editor {
         '-',
         ...STYLES.map((st, i) => ({ label: st.label, checked: s?.style === st.id, shortcut: 'Mod+Alt+' + (i + 1), inEditable: true, action: () => this.setStyle(st.id) })),
         '-',
-        { label: 'Paragraph Settings…', icon: 'pilcrow', shortcut: 'Mod+Alt+P', inEditable: true, action: () => this.paragraphSheet(), pin: true },
+        { label: 'Paragraph Settings…', icon: 'pilcrow', shortcut: 'Mod+Alt+P', inEditable: true, action: () => this.paragraphSheet() },
       ] },
       { title: 'Insert', items: [
         { label: 'Image…', icon: 'image', action: () => this.insertImageSheet() },
@@ -467,6 +469,15 @@ class Editor {
         { label: 'Divider', icon: 'minus', action: () => this.exec('insertHorizontalRule') },
       ] },
     ];
+  }
+
+  /** A copy of this document next to it, opened in a new window. */
+  duplicate() {
+    if (this.edited) this.save();
+    const n = this.node;
+    if (!n) return;
+    const c = vfs.create(n.parent, n.name, { kind: n.kind, content: n.content, tags: n.tags ? [...n.tags] : undefined });
+    this.ctx.openNode(c);
   }
 
   getInspector(s) {
@@ -479,10 +490,12 @@ class Editor {
         ['File', n ? n.name : 'Not saved yet'],
         ['Saved', this.edited ? 'Editing…' : n ? formatDate(n.modified) : '—'],
       ] },
+      n ? { type: 'buttons', id: 'docacts', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(this.fileId) }] } : null,
     ] };
-    if (!s) return { scope: 'editor', sections: [{ title: 'Text', fields: [{ type: 'note', text: 'Click into the document. Paragraph style, font, alignment and spacing for the text under the caret appear here.' }] }, ...this.extraSections(), doc] };
+    const add = { icon: 'plus', title: 'New Document (Alt+N)', action: () => this.ctx.open('editor', {}) };
+    if (!s) return { scope: 'editor', sections: [{ title: 'Text', action: add, fields: [{ type: 'note', text: 'Click into the document. Paragraph style, font, alignment and spacing for the text under the caret appear here.' }] }, ...this.extraSections(), doc] };
     return { scope: 'editor', sections: [
-      { title: 'Paragraph Style', fields: [{
+      { title: 'Paragraph Style', action: add, fields: [{
         type: 'list', id: 'pstyle',
         items: STYLES.map(st => ({ id: st.id, label: st.label, labelStyle: st.css, active: s.style === st.id, action: () => this.setStyle(st.id) })),
       }] },

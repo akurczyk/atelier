@@ -7,12 +7,12 @@ import { vfs } from '../core/vfs.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const TOOLS = [
-  { value: 'select', icon: 'pointer', title: 'Select & move (V)', key: 'V' },
+  { value: 'select', icon: 'pointer', title: 'Select & Move (V)', key: 'V' },
   { value: 'rect', icon: 'square', title: 'Rectangle (R)', key: 'R' },
   { value: 'ellipse', icon: 'circle', title: 'Ellipse (O)', key: 'O' },
   { value: 'line', icon: 'slash', title: 'Line (L)', key: 'L' },
-  { value: 'star', icon: 'star', title: 'Star & polygon (S)', key: 'S' },
-  { value: 'pen', icon: 'pen-tool', title: 'Pen — freehand (P)', key: 'P' },
+  { value: 'star', icon: 'star', title: 'Star & Polygon (S)', key: 'S' },
+  { value: 'pen', icon: 'pen-tool', title: 'Pen — Freehand (P)', key: 'P' },
   { value: 'text', icon: 'type', title: 'Text (T)', key: 'T' },
 ];
 const TYPE_LABEL = { star: 'Star', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', pen: 'Drawing', text: 'Text', image: 'Picture' };
@@ -296,6 +296,11 @@ class Draw {
       for (const s of this.selected) { s.x += nudge[0]; s.y += nudge[1]; }
       this.changed();
     } else if (e.key === 'Escape') this.select([]);
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1) {
+      // single-key tools (V, R, O, L, S, P, T); they live in the inspector, not in a menu
+      const t = TOOLS.find(x => x.key === e.key.toUpperCase());
+      if (t) { e.preventDefault(); this.setTool(t.value); }
+    }
   }
 
   // ------------------------------------------------------------------ commands
@@ -425,7 +430,7 @@ class Draw {
       { title: 'File', items: [
         { label: 'New Drawing', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('draw', {}) },
         { label: 'Save', icon: 'save', shortcut: 'Mod+S', action: () => { this.save(); toast('Saved to Pictures'); } },
-        { label: 'Show in Files', icon: 'folder', disabled: !this.node, action: () => this.ctx.open('files', { id: this.node.parent }) },
+        { label: 'Show in Files', icon: 'folder', disabled: !this.node, action: () => this.ctx.reveal(this.node.id) },
         '-',
         { label: 'Export PNG…', icon: 'download', action: () => this.exportPNG() },
         { label: 'Export SVG…', icon: 'download', action: () => this.download(new Blob([this.exportSVG()], { type: 'image/svg+xml' }), 'svg') },
@@ -438,17 +443,16 @@ class Draw {
         { label: 'Delete', icon: 'trash', shortcut: 'Backspace', disabled: !has, action: () => this.deleteSel() },
         { label: 'Select All', shortcut: 'Mod+A', action: () => this.select(this.doc.shapes.map(s => s.id)) },
       ] },
-      { title: 'Tools', items: TOOLS.map(t => ({ label: t.title.replace(/ \(.\)$/, ''), icon: t.icon, shortcut: t.key, checked: this.tool === t.value, action: () => this.setTool(t.value) })) },
+      { title: 'View', items: [
+        { label: 'Zoom In', icon: 'zoom-in', shortcut: 'Mod+=', action: () => this.setZoom(this.zoom * 1.25) },
+        { label: 'Zoom Out', icon: 'zoom-out', shortcut: 'Mod+-', action: () => this.setZoom(this.zoom / 1.25) },
+        { label: 'Actual Size', shortcut: 'Mod+0', action: () => this.setZoom(1) },
+      ] },
       { title: 'Arrange', items: [
         { label: 'Bring to Front', icon: 'arrow-up', shortcut: 'Mod+Shift+]', disabled: !has, action: () => this.arrange('front') },
         { label: 'Bring Forward', icon: 'chevron-up', shortcut: 'Mod+]', disabled: !has, action: () => this.arrange('forward') },
         { label: 'Send Backward', icon: 'chevron-down', shortcut: 'Mod+[', disabled: !has, action: () => this.arrange('backward') },
         { label: 'Send to Back', icon: 'arrow-down', shortcut: 'Mod+Shift+[', disabled: !has, action: () => this.arrange('back') },
-      ] },
-      { title: 'View', items: [
-        { label: 'Zoom In', icon: 'zoom-in', shortcut: 'Mod+=', action: () => this.setZoom(this.zoom * 1.25) },
-        { label: 'Zoom Out', icon: 'zoom-out', shortcut: 'Mod+-', action: () => this.setZoom(this.zoom / 1.25) },
-        { label: 'Actual Size', shortcut: 'Mod+0', action: () => this.setZoom(1) },
       ] },
     ];
   }
@@ -457,7 +461,7 @@ class Draw {
     const sel = this.selected, s = sel[0];
     const sections = [
       // 1 · always open: the tools
-      { title: 'Tools', fields: [
+      { title: 'Tools', action: { icon: 'plus', title: 'New Drawing (Alt+N)', action: () => this.ctx.open('draw', {}) }, fields: [
         { type: 'segmented', id: 'tool', value: this.tool, iconsOnly: true, options: TOOLS.map(t => ({ value: t.value, icon: t.icon, title: t.title })), onChange: v => this.setTool(v) },
       ] },
     ];
@@ -483,6 +487,7 @@ class Draw {
         { type: 'color', id: 'bg', label: 'Background', value: this.doc.bg, swatches: ['#ffffff', '#f4f1ea', '#1c1c1e', '#e8f1ff', '#fff4e5', '#eefbf3'], onChange: c => { this.pushUndo('bg'); this.doc.bg = c || '#ffffff'; this.changed(); } },
         { type: 'select', id: 'size', label: 'Size', value: `${this.doc.w}x${this.doc.h}`, options: SIZES.some(z => z.value === `${this.doc.w}x${this.doc.h}`) ? SIZES : [{ value: `${this.doc.w}x${this.doc.h}`, label: `${this.doc.w} × ${this.doc.h}` }, ...SIZES], onChange: v => this.setCanvas(v) },
         { type: 'slider', id: 'zoom', label: 'Zoom', min: 0.25, max: 3, step: 0.05, value: this.zoom, default: 1, format: v => Math.round(v * 100) + '%', onInput: v => this.setZoom(v) },
+        this.node ? { type: 'buttons', id: 'canvasacts', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(this.node.id) }] } : null,
       ] });
       return { scope: 'draw', sections };
     }
@@ -514,18 +519,18 @@ class Draw {
     }
     sections.push({ title: 'Arrange', fields: [
       { type: 'buttons', id: 'order', buttons: [
-        { icon: 'arrow-up', title: 'Bring to front', action: () => this.arrange('front') },
-        { icon: 'chevron-up', title: 'Bring forward', action: () => this.arrange('forward') },
-        { icon: 'chevron-down', title: 'Send backward', action: () => this.arrange('backward') },
-        { icon: 'arrow-down', title: 'Send to back', action: () => this.arrange('back') },
+        { icon: 'arrow-up', title: 'Bring to Front', action: () => this.arrange('front') },
+        { icon: 'chevron-up', title: 'Bring Forward', action: () => this.arrange('forward') },
+        { icon: 'chevron-down', title: 'Send Backward', action: () => this.arrange('backward') },
+        { icon: 'arrow-down', title: 'Send to Back', action: () => this.arrange('back') },
       ] },
       multi ? { type: 'buttons', id: 'align', buttons: [
-        { icon: 'align-h-left', title: 'Align left edges', action: () => this.align('left') },
-        { icon: 'align-h-center', title: 'Align centres', action: () => this.align('hcenter') },
-        { icon: 'align-h-right', title: 'Align right edges', action: () => this.align('right') },
-        { icon: 'align-v-top', title: 'Align top edges', action: () => this.align('top') },
-        { icon: 'align-v-middle', title: 'Align middles', action: () => this.align('vcenter') },
-        { icon: 'align-v-bottom', title: 'Align bottom edges', action: () => this.align('bottom') },
+        { icon: 'align-h-left', title: 'Align Left Edges', action: () => this.align('left') },
+        { icon: 'align-h-center', title: 'Align Centres', action: () => this.align('hcenter') },
+        { icon: 'align-h-right', title: 'Align Right Edges', action: () => this.align('right') },
+        { icon: 'align-v-top', title: 'Align Top Edges', action: () => this.align('top') },
+        { icon: 'align-v-middle', title: 'Align Middles', action: () => this.align('vcenter') },
+        { icon: 'align-v-bottom', title: 'Align Bottom Edges', action: () => this.align('bottom') },
       ] } : null,
       { type: 'buttons', id: 'edit', grow: true, buttons: [
         { label: 'Duplicate', icon: 'copy', action: () => this.duplicate() },

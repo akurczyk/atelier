@@ -1,6 +1,6 @@
 // System Settings. The window body reuses the same declarative renderer as the
 // inspector; the inspector shows section navigation.
-import { h } from '../core/util.js';
+import { h, toast } from '../core/util.js';
 import { settings, defaults } from '../core/settings.js';
 import { wallpapers, wallpaperThumb } from '../core/wallpapers.js';
 import { bus } from '../core/bus.js';
@@ -82,19 +82,23 @@ class Settings {
       ] },
       { title: 'Storage', fields: [
         { type: 'note', text: 'Files and settings are saved in this browser’s localStorage. Windows are not: the desktop starts empty on every load.' },
-        { type: 'buttons', id: 'rs', buttons: [{ label: 'Restore Default Settings', action: () => settings.reset() }, { label: 'Reset Everything…', danger: true, action: () => this.resetAll() }] },
+        { type: 'buttons', id: 'rs', buttons: [{ label: 'Restore Default Settings', action: () => this.restoreDefaults() }, { label: 'Reset Everything…', danger: true, action: () => this.resetAll() }] },
       ] },
     ] }, 'settings');
   }
 
   getMenu() {
-    return [{ title: 'Settings', items: [
+    return [{ title: 'File', items: [
       { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('settings', { section: this.section }) },
       '-',
-      ...SECTIONS.map(([id, label, ic]) => ({ label, icon: ic, checked: this.section === id, action: () => this.scrollTo(id) })),
-      '-',
-      { label: 'Restore Default Settings', action: () => settings.reset() },
-    ] }];
+      { label: 'Restore Default Settings', icon: 'rotate-ccw', action: () => this.restoreDefaults() },
+    ] }, { title: 'Go', items: SECTIONS.map(([id, label, ic]) => ({ label, icon: ic, checked: this.section === id, action: () => this.scrollTo(id) })) }];
+  }
+  /** Back to the defaults at once; the toast's Undo puts the previous values back. */
+  restoreDefaults() {
+    const before = settings.all();
+    settings.reset();
+    toast('Default settings restored', { undo: () => Object.entries(before).forEach(([k, v]) => settings.set(k, v)) });
   }
 
   getInspector() {

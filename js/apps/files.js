@@ -1,6 +1,6 @@
 // Files: spatial-ish file browser over the virtual FS.
 // Double-click a folder → opens in this window; Alt+double-click → in a new window.
-import { h, formatBytes, formatDate, modDown } from '../core/util.js';
+import { h, formatBytes, formatDate, modDown, toast } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { vfs, TAG_COLORS, KIND_LABEL } from '../core/vfs.js';
 import { bus } from '../core/bus.js';
@@ -191,8 +191,11 @@ class Files {
       this.render();
       this.emitSel();
     });
+    const pick = vfs.get(params.select);
+    if (pick && pick.parent === this.folder) { this.sel = new Set([pick.id]); this.anchor = pick.id; }
     this.render();
     this.emitSel();
+    if (pick) requestAnimationFrame(() => this.content.querySelector(`.fitem[data-id="${pick.id}"]`)?.scrollIntoView({ block: 'nearest' }));
   }
   unmount() { this.off?.(); }
   focus() { this.content.focus({ preventScroll: true }); }
@@ -370,6 +373,15 @@ class Files {
     });
     if (ok) { list.forEach(n => vfs.remove(n.id)); this.sel.clear(); this.emitSel(); }
   }
+  /** A copy of the selected file next to it ("Name 2.doc"), selected; Undo removes it. */
+  duplicate() {
+    const [n] = this.selected();
+    if (!n || n.type !== 'file') return;
+    const { id, parent, name, children, created, modified, ...props } = n;
+    const c = vfs.create(parent, name, structuredClone(props));
+    this.sel = new Set([c.id]); this.anchor = c.id; this.syncSel();
+    toast(`Duplicated “${name}”`, { undo: () => vfs.remove(c.id) });
+  }
   setView(v) { this.view = v; this.render(); this.emitSel(); this.ctx.persist(); }
   setSort(s) { this.sort = s; this.render(); this.emitSel(); this.ctx.persist(); }
 
@@ -378,26 +390,28 @@ class Files {
     const go = id => () => this.navigate(id);
     return [
       { title: 'File', items: [
-        { label: 'New Folder…', icon: 'folder-plus', shortcut: 'Alt+Shift+N', action: () => this.newFolder(), pin: true },
-        { label: 'New Document', icon: 'file-plus', shortcut: 'Alt+N', action: () => this.newDoc(), pin: true },
+        { label: 'New Document', icon: 'file-plus', shortcut: 'Alt+N', action: () => this.newDoc() },
+        { label: 'New Folder…', icon: 'folder-plus', shortcut: 'Alt+Shift+N', action: () => this.newFolder() },
         { header: 'New from Stationery' },
         ...templates().slice(1).map(t => ({ label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })),
-        vfs.get(STATIONERY) ? { label: 'Edit Stationery…', icon: 'folder', action: () => this.navigate(STATIONERY) }
+        vfs.get(STATIONERY) ? { label: 'Edit Stationery', icon: 'folder', action: () => this.navigate(STATIONERY) }
           : { label: 'Restore Stationery Folder', icon: 'folder-plus', action: () => vfs.ensureFolder(STATIONERY) },
         '-',
         { label: 'Open', icon: 'external', shortcut: 'Mod+O', disabled: !n, action: () => this.selected().forEach(x => this.openNode(x)) },
         { label: 'Open in New Window', icon: 'plus', disabled: !n, action: () => this.selected().forEach(x => this.openNode(x, true)) },
-        { label: 'Rename', icon: 'pencil', shortcut: 'F2', disabled: n !== 1, action: () => this.rename(), pin: true },
         '-',
-        { label: 'Delete…', icon: 'trash', danger: true, shortcut: 'Mod+Backspace', disabled: !n, action: () => this.deleteSel(), pin: true },
+        { label: 'Rename…', icon: 'pencil', shortcut: 'F2', disabled: n !== 1, action: () => this.rename() },
+        { label: 'Duplicate', icon: 'copy', disabled: n !== 1 || this.selected()[0]?.type !== 'file', action: () => this.duplicate() },
+        '-',
+        { label: 'Delete…', icon: 'trash', danger: true, shortcut: 'Mod+Backspace', disabled: !n, action: () => this.deleteSel() },
       ] },
       { title: 'Edit', items: [
         { label: 'Select All', shortcut: 'Mod+A', action: () => { this.sel = new Set(vfs.children(this.folder).map(x => x.id)); this.syncSel(); } },
         { label: 'Select None', action: () => { this.sel.clear(); this.syncSel(); } },
       ] },
       { title: 'View', items: [
-        { label: 'as Icons', icon: 'grid', checked: this.view === 'icons', shortcut: 'Alt+1', action: () => this.setView('icons') },
-        { label: 'as List', icon: 'rows', checked: this.view === 'list', shortcut: 'Alt+2', action: () => this.setView('list') },
+        { label: 'Icons', icon: 'grid', checked: this.view === 'icons', shortcut: 'Alt+1', action: () => this.setView('icons') },
+        { label: 'List', icon: 'rows', checked: this.view === 'list', shortcut: 'Alt+2', action: () => this.setView('list') },
         '-', { header: 'Sort by' },
         ...[['name', 'Name'], ['kind', 'Kind'], ['modified', 'Date Modified'], ['size', 'Size']].map(([k, l]) => ({ label: l, checked: this.sort === k, action: () => this.setSort(k) })),
       ] },
@@ -421,18 +435,19 @@ class Files {
     const count = f.children.length;
     const sections = [
       // 1 · always open: where am I, how do I move, how is it shown
-      { title: 'Location', fields: [
+      { title: 'Location', action: { icon: 'plus', title: 'New Document (Alt+N)', action: () => this.newDoc() }, fields: [
         { type: 'list', id: 'path-' + chain.length, items: chain.map((n, i) => ({
           id: n.id, label: n.id === 'root' ? 'Home' : n.name, icon: i === 0 ? 'home' : 'folder', active: n.id === f.id,
           labelStyle: `padding-left:${i * 12}px`, action: () => this.navigate(n.id),
         })) },
         { type: 'buttons', id: 'locbtns', buttons: [
           { icon: 'arrow-up', title: 'Enclosing folder', disabled: f.id === 'root', action: () => this.navigate(f.parent) },
-          { icon: 'grid', title: 'View as icons', active: this.view === 'icons', action: () => this.setView('icons') },
-          { icon: 'rows', title: 'View as list', active: this.view === 'list', action: () => this.setView('list') },
+          { icon: 'grid', title: 'Icons', active: this.view === 'icons', action: () => this.setView('icons') },
+          { icon: 'rows', title: 'List', active: this.view === 'list', action: () => this.setView('list') },
         ] },
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: `Search in ${f.id === 'root' ? 'Home' : f.name}`, onInput: v => this.setQuery(v) },
         { type: 'note', id: 'count', text: (this.q ? `${this.listing().length} found` : `${count} item${count === 1 ? '' : 's'} · ${formatBytes(vfs.size(f.id))}`) + (nodes.length ? ` · ${nodes.length} selected` : '') },
+        { type: 'note', id: 'hint', text: 'Alt + double-click opens in a new window.' },
       ] },
     ];
     // 2 · open: the selection and what you do with it
@@ -448,14 +463,14 @@ class Files {
         { type: 'buttons', id: 'acts', grow: true, className: 'f-files-acts', buttons: [
           isPad ? { label: 'New', icon: 'file-plus', title: 'Make a new document from this stationery', action: () => this.newDoc(n.id) } : null,
           { label: isPad ? 'Edit' : opener ? `Open in ${opener}` : 'Open', icon: isPad ? 'pencil' : 'external', title: isPad ? 'Edit the stationery itself' : null, action: () => this.openNode(n) },
-          { icon: 'trash', title: 'Delete', danger: true, action: () => this.deleteSel() },
+          { icon: 'trash', title: 'Delete…', danger: true, action: () => this.deleteSel() },
         ].filter(Boolean) },
       ] });
     } else if (nodes.length > 1) {
       sections.push({ title: `${nodes.length} Items Selected`, fields: [
         { type: 'buttons', id: 'acts', grow: true, buttons: [
           { label: 'Open All', icon: 'external', action: () => nodes.forEach(n => this.openNode(n)) },
-          { icon: 'trash', title: 'Delete', danger: true, action: () => this.deleteSel() },
+          { icon: 'trash', title: 'Delete…', danger: true, action: () => this.deleteSel() },
         ] },
       ] });
     }
@@ -481,17 +496,18 @@ class Files {
       } }] });
     }
     const hasPads = !!vfs.get(STATIONERY);
-    sections.push({ title: 'New', collapsed: true, fields: [
-      { type: 'list', id: 'tpl', items: templates().map(t => ({ id: t.id, label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })) },
-      { type: 'buttons', id: 'newfolder', grow: true, buttons: [
-        { label: 'New Folder…', icon: 'folder-plus', action: () => this.newFolder() },
-        hasPads ? { label: 'Stationery', icon: 'folder', title: 'Templates are documents in Home/Stationery — edit them, or add your own', action: () => this.navigate(STATIONERY) }
+    const pads = templates().filter(t => !BUILTIN.includes(t));
+    sections.push({ title: 'Stationery', collapsed: true, fields: [
+      pads.length ? { type: 'list', id: 'tpl', items: pads.map(t => ({ id: t.id, label: t.label, icon: t.icon, action: () => this.newDoc(t.id) })) } : null,
+      { type: 'buttons', id: 'padfolder', grow: true, buttons: [
+        hasPads ? { label: 'Edit Stationery', icon: 'folder', title: 'Templates are documents in Home/Stationery — edit them, or add your own', action: () => this.navigate(STATIONERY) }
           : { label: 'Restore Stationery', icon: 'file-plus', title: 'Recreate Home/Stationery with the sample templates', action: () => vfs.ensureFolder(STATIONERY) },
       ] },
+      { type: 'note', id: 'padnote', text: 'Click a template to start a new document from it.' },
     ] });
     sections.push({ title: 'Sort', collapsed: true, fields: [
       { type: 'select', id: 'sort', label: 'Sort by', value: this.sort, options: [{ value: 'name', label: 'Name' }, { value: 'kind', label: 'Kind' }, { value: 'modified', label: 'Date Modified' }, { value: 'size', label: 'Size' }], onChange: v => this.setSort(v) },
-      { type: 'note', text: 'Double-click a folder to open it here. Alt (⌥) + double-click opens it in a new window. F2 renames in place.' },
+      { type: 'note', text: 'F2 renames in place.' },
     ] });
     return { scope: 'files', sections };
   }

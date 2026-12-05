@@ -156,12 +156,21 @@ class Browser {
   toggleBookmark() {
     if (this.url === START) return;
     const b = bookmarkFor(this.url);
-    if (b) { vfs.remove(b.id); toast('Bookmark removed'); return; }
+    if (b) { this.removeBookmark(b); return; }
     const dir = vfs.ensureFolder(BM);
     if (!dir) return;
     if (!bookmarkFor(this.url)) vfs.create(dir.id, bmName(titleFor(this.url)), { url: this.url });
     toast('Bookmarked — saved to Home/Bookmarks');
   }
+
+  /** Removing a bookmark happens at once; Undo puts the link file back. */
+  removeBookmark(b) {
+    const { parent, name, url } = b;
+    vfs.remove(b.id);
+    toast('Bookmark removed', { undo: () => vfs.get(parent) && vfs.create(parent, name, { url }) });
+  }
+  /** Bookmarked pages and history: click opens here, Alt-click in a new window. */
+  visit(url, e) { if (e?.altKey) this.ctx.openURL(url); else this.navigate(url); }
 
   link(p, cls = 'sp-tile') {
     const a = h('a', { class: cls, href: p.url, style: { '--c': p.color || 'color-mix(in srgb, var(--accent) 65%, white)' } },
@@ -195,7 +204,7 @@ class Browser {
       h('h2', null, 'This site can’t be shown inside a window'),
       h('p', null, h('b', null, new URL(url).hostname), ' tells browsers not to display it inside frames (X-Frame-Options / Content-Security-Policy). That is a security decision of the site, not an error in Atelier.'),
       h('div', { class: 'fb-actions' },
-        h('button', { class: 'btn primary', onclick: () => window.open(url, '_blank', 'noopener') }, icon('external', 15), 'Open in a browser tab'),
+        h('button', { class: 'btn primary', onclick: () => window.open(url, '_blank', 'noopener') }, icon('external', 15), 'Open in Browser Tab'),
         h('button', { class: 'btn', onclick: () => this.navigate(START) }, icon('home', 15), 'Start Page')),
       h('h3', null, 'Try one of these instead'),
       h('div', { class: 'sp-grid small' }, START_PAGES.slice(0, 6).map(p => this.link(p))));
@@ -207,7 +216,8 @@ class Browser {
   }
   onDrop(p) { this.navigate(p.type === 'file' ? vfs.get(p.id).url : p.type === 'link' ? p.url : p.text); }
 
-  showBookmarks() { const d = vfs.ensureFolder(BM); if (d) this.ctx.open('files', { id: d.id }); }
+  /** Show in Files: this page's bookmark if it has one, else the Bookmarks folder. */
+  showBookmarks() { const b = bookmarkFor(this.url) || vfs.ensureFolder(BM); if (b) this.ctx.reveal(b.id); }
 
   getMenu() {
     const onPage = this.url !== START;
@@ -215,9 +225,15 @@ class Browser {
     return [
       { title: 'File', items: [
         { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('browser', {}) },
+        { label: 'Open in New Window', icon: 'plus', disabled: !onPage, action: () => this.ctx.openURL(this.url) },
         { label: 'Open Location…', icon: 'search', shortcut: 'Mod+L', action: () => { const f = document.querySelector('#panel .f-url input'); f?.focus(); f?.select(); } },
         { label: 'Open in Browser Tab', icon: 'external', disabled: !onPage, action: () => window.open(this.url, '_blank', 'noopener') },
         { label: 'Reopen Closed Window', icon: 'history', shortcut: 'Alt+Shift+T', disabled: !closed.length, action: () => this.reopenClosed() },
+      ] },
+      { title: 'View', items: [
+        { label: 'Zoom In', icon: 'zoom-in', shortcut: 'Mod+=', action: () => this.setZoom(this.zoom + 0.1) },
+        { label: 'Zoom Out', icon: 'zoom-out', shortcut: 'Mod+-', action: () => this.setZoom(this.zoom - 0.1) },
+        { label: 'Actual Size', shortcut: 'Mod+0', action: () => this.setZoom(1) },
       ] },
       { title: 'Go', items: [
         { label: 'Back', icon: 'arrow-left', shortcut: 'Mod+[', disabled: this.idx <= 0, action: () => this.go(-1) },
@@ -225,17 +241,12 @@ class Browser {
         { label: 'Reload', icon: 'rotate-cw', shortcut: 'Alt+R', action: () => this.load() },
         { label: 'Start Page', icon: 'home', shortcut: 'Alt+Shift+H', action: () => this.navigate(START) },
       ] },
-      { title: 'View', items: [
-        { label: 'Zoom In', icon: 'zoom-in', shortcut: 'Mod+=', action: () => this.setZoom(this.zoom + 0.1) },
-        { label: 'Zoom Out', icon: 'zoom-out', shortcut: 'Mod+-', action: () => this.setZoom(this.zoom - 0.1) },
-        { label: 'Actual Size', shortcut: 'Mod+0', action: () => this.setZoom(1) },
-      ] },
       { title: 'Bookmarks', items: [
         { label: marked ? 'Remove Bookmark' : 'Bookmark This Page', icon: 'star', shortcut: 'Mod+D', disabled: !onPage, action: () => this.toggleBookmark() },
         '-',
         ...bookmarks().map(b => ({ label: b.title, icon: 'globe', action: () => this.navigate(b.url) })),
         '-',
-        { label: 'Show Bookmarks in Files', icon: 'folder', action: () => this.showBookmarks() },
+        { label: 'Show in Files', icon: 'folder', action: () => this.showBookmarks() },
       ] },
     ];
   }
@@ -253,24 +264,25 @@ class Browser {
           { icon: 'arrow-left', title: 'Back', disabled: this.idx <= 0, action: () => this.go(-1) },
           { icon: 'arrow-right', title: 'Forward', disabled: this.idx >= this.hist.length - 1, action: () => this.go(1) },
           { icon: 'rotate-cw', title: 'Reload', action: () => this.load() },
-          { icon: 'home', title: 'Start page', action: () => this.navigate(START) },
-          { icon: 'star', title: marked ? 'Remove bookmark' : 'Bookmark this page', active: marked, disabled: !onPage, action: () => this.toggleBookmark() },
+          { icon: 'home', title: 'Start Page', action: () => this.navigate(START) },
+          { icon: 'star', title: marked ? 'Remove Bookmark' : 'Bookmark This Page', active: marked, disabled: !onPage, action: () => this.toggleBookmark() },
         ] },
         { type: 'text', id: 'url', className: 'f-url', value: onPage ? url : '', placeholder: 'Search or type an address', selectOnFocus: true,
           icon: 'globe', grip: () => (onPage ? { type: 'link', url, title: titleFor(url) } : null), gripTitle: 'Drag this link onto another window',
           onChange: v => v.trim() && this.navigate(v) },
+        { type: 'note', id: 'navhint', text: 'Alt-click opens in a new window.' },
       ] },
       // 2 · open: places you go back to
       { title: 'Bookmarks', fields: [{
         type: 'list', id: 'bm', empty: 'Star a page to keep it here',
         items: bookmarks().map(b => ({ id: b.id, label: b.title, sub: (() => { try { return new URL(b.url).hostname; } catch { return b.url; } })(), icon: 'star', active: b.url === url,
-          action: () => this.navigate(b.url),
-          actions: [{ icon: 'x', title: 'Remove', action: () => vfs.remove(b.id) }] })),
+          action: e => this.visit(b.url, e),
+          actions: [{ icon: 'x', title: 'Remove Bookmark', action: () => this.removeBookmark(b) }] })),
       }, { type: 'buttons', id: 'bmfolder', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', title: 'Bookmarks are link files in Home/Bookmarks', action: () => this.showBookmarks() }] }] },
       // 3 · collapsed: needed now and then
       { title: 'History', collapsed: true, fields: [{
         type: 'list', id: 'hist', empty: 'Pages you visit appear here',
-        items: recent.map(x => ({ id: x.url, label: x.title, sub: new Date(x.t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }), icon: 'clock', active: x.url === url, action: () => this.navigate(x.url) })),
+        items: recent.map(x => ({ id: x.url, label: x.title, sub: new Date(x.t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }), icon: 'clock', active: x.url === url, action: e => this.visit(x.url, e) })),
       }] },
       { title: 'Recently Closed', collapsed: true, fields: [{
         type: 'list', id: 'closed', empty: 'Windows you close appear here, to reopen them with their back history',
@@ -284,7 +296,7 @@ class Browser {
         ] },
         { type: 'buttons', id: 'pa', grow: true, buttons: [
           { label: 'Copy Link', icon: 'copy', disabled: !onPage, action: () => { navigator.clipboard?.writeText(url).catch(() => {}); toast('Link copied'); } },
-          { label: 'Real Tab', icon: 'external', title: 'Open in a real browser tab', disabled: !onPage, action: () => window.open(url, '_blank', 'noopener') },
+          { label: 'Open in Browser Tab', icon: 'external', title: 'Open this page in a real browser tab', disabled: !onPage, action: () => window.open(url, '_blank', 'noopener') },
         ] },
       ] },
       { title: 'Text Size', collapsed: true, fields: [

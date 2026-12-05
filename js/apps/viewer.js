@@ -188,6 +188,7 @@ class Viewer {
   loadDoc() {
     const n = this.node, url = this.docURL();
     if (this.frame?.dataset.url === url) return;
+    this.doc.classList.toggle('crop', this.view === 'FitH');
     const fresh = !this.frame || this.frame.dataset.src !== vfs.fileURL(n);
     const f = h('iframe', { class: 'pdf-frame' + (fresh ? ' fade' : ''), title: n.name, src: url, dataset: { url, src: vfs.fileURL(n) } });
     const old = this.frame;
@@ -294,22 +295,16 @@ class Viewer {
     const file = { title: 'File', items: [
       { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', disabled: !has, action: () => this.ctx.open('viewer', this.serialize()) },
       '-',
-      { label: 'Show in Files', icon: 'folder', disabled: !has, action: () => this.ctx.open('files', { id: this.node.parent }) },
       this.isPdf
-        ? { label: 'Open in a Browser Tab', icon: 'external', disabled: !has, action: () => this.openInTab() }
+        ? { label: 'Open in Browser Tab', icon: 'external', disabled: !has, action: () => this.openInTab() }
         : { label: 'Insert into New Document', icon: 'file-plus', disabled: !has, action: () => { const w = this.ctx.open('editor', {}); w?.inst.insertPayload(fileToPayload(this.node)); } },
       { label: 'Mail as Attachment', icon: 'mail', disabled: !has, action: () => this.mailIt() },
+      '-',
+      { label: 'Show in Files', icon: 'folder', disabled: !has, action: () => this.ctx.reveal(this.id) },
     ] };
     if (this.isPdf) {
       const max = this.pages;
       return [file,
-        { title: 'Go', items: [
-          { label: 'Previous Page', icon: 'chevron-left', disabled: this.page <= 1, action: () => this.goPage(this.page - 1) },
-          { label: 'Next Page', icon: 'chevron-right', disabled: !!max && this.page >= max, action: () => this.goPage(this.page + 1) },
-          '-',
-          { label: 'First Page', action: () => this.goPage(1) },
-          { label: 'Last Page', disabled: !max, action: () => this.goPage(max) },
-        ] },
         { title: 'View', items: [
           { label: 'Fit Width', checked: this.view === 'FitH', action: () => this.setView('FitH') },
           { label: 'Whole Page', checked: this.view === 'Fit', action: () => this.setView('Fit') },
@@ -320,16 +315,16 @@ class Viewer {
           '-',
           { label: 'Full Screen', icon: 'maximize', action: () => this.present() },
         ] },
+        { title: 'Go', items: [
+          { label: 'Previous Page', icon: 'chevron-left', disabled: this.page <= 1, action: () => this.goPage(this.page - 1) },
+          { label: 'Next Page', icon: 'chevron-right', disabled: !!max && this.page >= max, action: () => this.goPage(this.page + 1) },
+          '-',
+          { label: 'First Page', action: () => this.goPage(1) },
+          { label: 'Last Page', disabled: !max, action: () => this.goPage(max) },
+        ] },
       ];
     }
     return [file,
-      { title: 'Image', items: [
-        { label: 'Rotate Left', icon: 'rotate-ccw', shortcut: 'Mod+[', action: () => this.rotate(-90) },
-        { label: 'Rotate Right', icon: 'rotate-cw', shortcut: 'Mod+]', action: () => this.rotate(90) },
-        { label: 'Flip Horizontal', icon: 'flip-h', action: () => this.setAdj({ flip: !this.adj.flip }) },
-        '-',
-        { label: 'Reset Adjustments', action: () => this.setAdj({ ...DEFAULT }) },
-      ] },
       { title: 'View', items: [
         { label: this.playing ? 'Stop Slideshow' : 'Start Slideshow', shortcut: 'Alt+P', action: () => this.toggleShow() },
         '-',
@@ -339,6 +334,13 @@ class Viewer {
         { label: 'Zoom In', icon: 'zoom-in', shortcut: 'Mod+=', action: () => this.setZoom(this.zoom * 1.25) },
         { label: 'Zoom Out', icon: 'zoom-out', shortcut: 'Mod+-', action: () => this.setZoom(this.zoom / 1.25) },
         { label: 'Fit to Window', shortcut: 'Mod+0', action: () => this.setZoom(1) },
+      ] },
+      { title: 'Image', items: [
+        { label: 'Rotate Left', icon: 'rotate-ccw', shortcut: 'Mod+[', action: () => this.rotate(-90) },
+        { label: 'Rotate Right', icon: 'rotate-cw', shortcut: 'Mod+]', action: () => this.rotate(90) },
+        { label: 'Flip Horizontal', icon: 'flip-h', action: () => this.setAdj({ flip: !this.adj.flip }) },
+        '-',
+        { label: 'Reset Adjustments', action: () => this.setAdj({ ...DEFAULT }) },
       ] },
     ];
   }
@@ -359,11 +361,11 @@ class Viewer {
       // 1 · always open: move through the document, look closer
       { title: 'Document', fields: [
         { type: 'buttons', id: 'nav', buttons: [
-          { icon: 'chevron-left', title: 'Previous page (←)', disabled: this.page <= 1, action: () => this.goPage(this.page - 1) },
-          { icon: 'chevron-right', title: 'Next page (→)', disabled: !!max && this.page >= max, action: () => this.goPage(this.page + 1) },
-          { icon: 'zoom-out', title: 'Zoom out', action: () => this.zoomBy(-1) },
-          { icon: 'zoom-in', title: 'Zoom in', action: () => this.zoomBy(1) },
-          { icon: 'maximize', title: 'Full screen', action: () => this.present() },
+          { icon: 'chevron-left', title: 'Previous Page (←)', disabled: this.page <= 1, action: () => this.goPage(this.page - 1) },
+          { icon: 'chevron-right', title: 'Next Page (→)', disabled: !!max && this.page >= max, action: () => this.goPage(this.page + 1) },
+          { icon: 'zoom-out', title: 'Zoom Out', action: () => this.zoomBy(-1) },
+          { icon: 'zoom-in', title: 'Zoom In', action: () => this.zoomBy(1) },
+          { icon: 'maximize', title: 'Full Screen', action: () => this.present() },
         ] },
         { type: 'number', id: 'page', label: 'Page', value: this.page, min: 1, max: max || 9999, onChange: v => this.goPage(v) },
         { type: 'segmented', id: 'fit', value: this.view, options: [{ value: 'FitH', label: 'Width', title: 'Fit the page width' }, { value: 'Fit', label: 'Page', title: 'Show whole pages' }, { value: 100, label: '100%', title: 'Actual size' }], onChange: v => this.setView(v) },
@@ -374,16 +376,16 @@ class Viewer {
       // 2 · open: what you do with the document
       { title: 'Share', fields: [
         { type: 'text', id: 'drag', label: 'Drag the document', value: n.name, icon: 'file-text', grip: () => fileToPayload(n), gripTitle: 'Drag onto a window, into Files or into a mail', onChange: v => vfs.rename(n.id, v) },
-        { type: 'buttons', id: 'acts', grow: true, buttons: [
-          { icon: 'external', label: 'Browser', title: 'Open in a browser tab', action: () => this.openInTab() },
-          { icon: 'folder', label: 'Files', title: 'Show in Files', action: () => this.ctx.open('files', { id: n.parent }) },
-          { icon: 'mail', label: 'Mail', title: 'Mail it as an attachment', action: () => this.mailIt() },
+        { type: 'buttons', id: 'acts', grow: true, className: 'pv-acts', buttons: [
+          { icon: 'external', label: 'Open in Browser Tab', action: () => this.openInTab() },
+          { icon: 'mail', title: 'Mail as Attachment', action: () => this.mailIt() },
         ] },
       ] },
       // 3 · collapsed: details
       { title: 'Info', collapsed: true, fields: [
         { type: 'info', id: 'meta', rows: [['Name', n.name], ['Kind', KIND_LABEL.pdf], ['Size', this.info ? formatBytes(this.info.size) : '…'], ['Pages', max || '…'], ['Where', vfs.pathOf(n.parent)], ['Created', formatDate(n.created)]] },
         { type: 'tags', id: 'tags', label: 'Tags', value: n.tags || [], options: TAG_COLORS, onChange: tags => vfs.update(n.id, { tags }) },
+        { type: 'buttons', id: 'reveal', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(n.id) }] },
       ] },
     ] };
   }
@@ -395,29 +397,29 @@ class Viewer {
       // 1 · always open: move through the pictures, look closer
       { title: 'Browse', fields: [
         { type: 'buttons', id: 'nav', buttons: [
-          { icon: 'chevron-left', title: 'Previous image (←)', disabled: sib.length < 2, action: () => this.step(-1) },
-          { icon: 'chevron-right', title: 'Next image (→)', disabled: sib.length < 2, action: () => this.step(1) },
-          { icon: this.playing ? 'pause' : 'play', title: this.playing ? 'Stop slideshow (Space)' : 'Slideshow (Space)', active: this.playing, disabled: sib.length < 2, action: () => this.toggleShow() },
-          { icon: 'zoom-out', title: 'Zoom out', action: () => this.setZoom(this.zoom / 1.25) },
-          { icon: 'zoom-in', title: 'Zoom in', action: () => this.setZoom(this.zoom * 1.25) },
-          { icon: 'minimize', title: 'Fit to window', active: this.zoom === 1, action: () => this.setZoom(1) },
+          { icon: 'chevron-left', title: 'Previous Image (←)', disabled: sib.length < 2, action: () => this.step(-1) },
+          { icon: 'chevron-right', title: 'Next Image (→)', disabled: sib.length < 2, action: () => this.step(1) },
+          { icon: this.playing ? 'pause' : 'play', title: this.playing ? 'Stop Slideshow (Space)' : 'Start Slideshow (Space)', active: this.playing, disabled: sib.length < 2, action: () => this.toggleShow() },
+          { icon: 'zoom-out', title: 'Zoom Out', action: () => this.setZoom(this.zoom / 1.25) },
+          { icon: 'zoom-in', title: 'Zoom In', action: () => this.setZoom(this.zoom * 1.25) },
+          { icon: 'minimize', title: 'Fit to Window', active: this.zoom === 1, action: () => this.setZoom(1) },
         ] },
         { type: 'note', id: 'pos', text: `${pos} of ${sib.length} in ${vfs.get(n.parent)?.name || 'folder'} · ${Math.round(this.zoom * 100)}%` },
       ] },
-      { title: 'Rotate', fields: [
+      // 3 · collapsed: editing and details
+      { title: 'Rotate', collapsed: true, fields: [
         { type: 'buttons', id: 'rot', grow: true, buttons: [
           { icon: 'rotate-ccw', label: 'Left', action: () => this.rotate(-90) },
           { icon: 'rotate-cw', label: 'Right', action: () => this.rotate(90) },
           { icon: 'flip-h', label: 'Flip', active: a.flip, action: () => this.setAdj({ flip: !a.flip }) },
         ] },
       ] },
-      // 3 · collapsed: editing and details
       { title: 'Slideshow', collapsed: true, fields: [
         { type: 'slider', id: 'iv', label: 'Show each picture for', min: 2, max: 12, value: this.interval, default: 4, unit: ' s', onChange: v => { this._iv = v; if (this.playing) this.playShow(); } },
         { type: 'buttons', id: 'ss', grow: true, buttons: [
-          { label: this.playing ? 'Stop' : 'Start', icon: this.playing ? 'pause' : 'play', active: this.playing, disabled: sib.length < 2, action: () => this.toggleShow() },
           { label: 'Full Screen', icon: 'maximize', action: () => { this.stage.requestFullscreen?.().catch(() => {}); } },
         ] },
+        { type: 'note', id: 'ssnote', text: 'Start and stop the slideshow with the play button above, or Space.' },
       ] },
       { title: 'Adjust', collapsed: true, fields: [
         { type: 'slider', id: 'b', label: 'Brightness', min: 0, max: 200, value: a.brightness, default: 100, unit: '%', onInput: v => this.setAdj({ brightness: v }, false), onChange: v => this.setAdj({ brightness: v }) },
@@ -430,6 +432,7 @@ class Viewer {
         { type: 'text', id: 'name', label: 'Name', value: n.name, icon: 'image', grip: () => fileToPayload(n), gripTitle: 'Drag the picture', onChange: v => vfs.rename(n.id, v) },
         { type: 'info', id: 'meta', rows: [['Dimensions', `${w} × ${hh}`], ['Format', n.src || /^data:/.test(n.content) ? 'Bitmap' : 'SVG (vector)'], ['Size', formatBytes(vfs.size(n.id))], ['Created', formatDate(n.created)], ['Where', vfs.pathOf(n.parent)], ['Rotation', a.rotate + '°']] },
         { type: 'tags', id: 'tags', label: 'Tags', value: n.tags || [], options: TAG_COLORS, onChange: tags => vfs.update(n.id, { tags }) },
+        { type: 'buttons', id: 'reveal', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(n.id) }] },
       ] },
     ] };
   }

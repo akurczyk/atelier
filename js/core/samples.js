@@ -54,18 +54,22 @@ export const ID = {
 };
 const link = (id, text) => `<a href="vfs:${id}">${text}</a>`;
 
-export const welcomeDoc = `<h1>Welcome to Atelier</h1>
-<p>Atelier is a <b>document-centric</b> desktop. There are no apps to manage and no tabs: every document, folder, page, conversation and contact is its own window, and every one of them is a file you can find in Files.</p>
-<h2>Three things to try first</h2>
-<ul><li>Push the pointer into the <b>bottom-left corner</b> to open the <b>Launcher</b>. Type an app, a file, a window, a setting — or a sum like <i>12*(3+4)</i>.</li><li>Push the pointer into the <b>bottom-right corner</b> for <b>All Windows</b>. Click a window to go there.</li><li>Click anywhere in this text. The <b>inspector</b> on the left now shows the paragraph style, font and spacing under the caret.</li></ul>
-<blockquote>Tools do not live inside windows. They live in one inspector that follows your selection.</blockquote>
-<h2>Windows</h2>
-<p>The yellow light sends a window into the Dock; click its tile to bring it back. Drag a window to an edge or a corner to snap it, or to the top edge to fill the screen. Give it a <b>color</b> with the chip next to the app name in the panel, or by right-clicking its title bar — windows that belong together are then easy to spot, and All Windows can filter by color.</p>
-<h2>Moving things between windows</h2>
-<p>Drag a file onto a window to hand it over: onto a folder to move it, onto a document to insert it or link to it. Keep dragging into the bottom-right corner, and All Windows opens; hover over a window for a moment to switch to it.</p>
-<h2>Around this disk</h2>
-<ul><li><a href="vfs:atelier-pdf">Atelier.pdf</a>: the illustrated guide, opened in Preview.</li><li>${link(ID.brief, 'Project X — Brief')}: what Alex is working on, with links to the roadmap and the design notes.</li><li>${link(ID.essay, 'Windows, not apps')}: an essay draft. Its reading list is a folder of web links.</li><li>${link(ID.stationery, 'Stationery')}: letters, meeting notes and invoices. Files makes new documents from them.</li><li>${link(ID.bookmarks, 'Bookmarks')}: the Web Browser’s bookmarks, one link file each.</li></ul>
-<p style="color:#8b8b93">Tip: ⌘/Ctrl-click a link to follow it. Links to documents open right here, in this window; hold Alt as well for a new one.</p>`;
+/** Documents/Try It.doc (node id 'welcome'): short and hands-on; Atelier.pdf has the background. */
+export const tryItDoc = `<h1>Try It</h1>
+<p style="color:#8b8b93"><i>Things to try in five minutes. For the ideas behind Atelier, read <a href="vfs:atelier-pdf">Atelier.pdf</a>.</i></p>
+<h2>1 · Open the Launcher and do a sum</h2>
+<p>Push the pointer into the <b>bottom-left corner</b> (or click the first button in the Dock) and type <i>12*(3+4)</i>. The answer appears as you type; Enter copies it.</p>
+<h2>2 · Give this window a colour</h2>
+<p>Click the colour chip next to “Text Editor” at the top of the panel, or right-click this window’s title bar, and pick blue. Then push the pointer into the <b>bottom-right corner</b>: All Windows can show only the blue ones.</p>
+<h2>3 · Snap two windows side by side</h2>
+<p>Drag this window by its title bar to the left edge of the screen until the outline appears, and let go. Open ${link('pictures', 'Pictures')} and drag it to the right edge. The top edge fills the screen.</p>
+<h2>4 · Drag a file onto a window</h2>
+<p>Drag a picture from the Pictures window into this text: it is inserted where you drop it. Drag one onto a folder instead, and it moves there.</p>
+<h2>5 · A contact is a file</h2>
+<p>Open the ${link('contacts', 'Contacts')} folder. Every person is a <i>.vcf</i> card: select one to read it in the inspector, double-click it to open it in Contacts.</p>
+<h2>6 · Ask Companion</h2>
+<p>Open Companion from the Dock and ask “What’s on my calendar today?” or “Summarise Try It.doc”. It works with the same windows and files you do.</p>
+<blockquote>Every tool is in the inspector on the left. Click into this text and watch it change.</blockquote>`;
 
 export const essayDoc = `<h1>Windows, not apps</h1>
 <p style="color:#8b8b93"><i>Draft 2 · Alex Morgan · for Priya Raman, Quarterly Review · due on the 20th</i></p>
@@ -165,7 +169,7 @@ export function seedHome(mk) {
   mk('root', 'Pictures', { type: 'dir', id: 'pictures' });
   const dl = mk('root', 'Downloads', { type: 'dir', id: 'downloads' });
 
-  mk(docs.id, 'Welcome.doc', { content: welcomeDoc, id: 'welcome', tags: ['blue'], ...ago(60) });
+  mk(docs.id, 'Try It.doc', { content: tryItDoc, id: 'welcome', tags: ['blue'], ...ago(60) });
   mk(docs.id, 'Windows, not apps.doc', { content: essayDoc, id: ID.essay, tags: ['orange'], meta: { goal: 3000 }, ...ago(1) });
   mk(docs.id, 'Invoice 2026-014.doc', { content: invoiceDoc, id: ID.invoice, ...ago(9) });
 

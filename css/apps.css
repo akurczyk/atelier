@@ -430,11 +430,6 @@ body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; }
 .card-star svg { fill: #eab308; }
 .card-top p { margin: 0; color: var(--fg-2); font-size: var(--fs-sm); }
 .card-group { font-size: var(--fs-2xs); font-weight: 600; padding: 2px 9px; border-radius: 10px; background: color-mix(in srgb, var(--gc) 15%, transparent); color: var(--gc); }
-.card-actions { display: flex; gap: 10px; margin-top: 12px; }
-.card-act { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-2xs); color: var(--accent); font-weight: 500; min-width: 58px; }
-.card-act span { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); transition: background var(--dur-fast); }
-.card-act:hover:not(:disabled) span { background: var(--accent); color: var(--accent-fg); }
-.card-act:disabled { opacity: .35; }
 .card-rows { padding-top: 10px; }
 .card-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .card-ic { color: var(--fg-3); padding-top: 12px; display: grid; }

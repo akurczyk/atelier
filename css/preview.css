@@ -2,12 +2,17 @@
    The browser's PDF viewer fills the window; its own toolbar is hidden (#toolbar=0). */
 .app-viewer [hidden] { display: none !important; }
 .app-viewer.is-pdf { background: var(--pdf-bg); }
-.app-viewer { --pdf-bg: #2b2b2e; }
+/* matches the window: light grey in light theme, the viewer's own dark grey in dark theme */
+.app-viewer { --pdf-bg: #282828; }
+[data-theme=light] .app-viewer { --pdf-bg: #e9e9ee; }
 .pdf-stage { flex: 1; position: relative; min-height: 0; overflow: hidden; background: var(--pdf-bg); }
 .pdf-frame {
   position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block;
   background: var(--pdf-bg); color-scheme: normal;
 }
+/* Fit width: Chrome's viewer draws a dark 12px margin beside the page and 3px above it.
+   The frame is made that much larger and shifted so the page meets the window edges. */
+.pdf-stage.crop .pdf-frame { inset: -3px auto auto -12px; width: calc(100% + 24px); height: calc(100% + 3px); }
 /* a reload for a new page or zoom draws underneath, then the old frame goes */
 .pdf-frame.leaving { z-index: 1; pointer-events: none; }
 .pdf-frame.fade { animation: pdf-in var(--dur-slow) var(--ease-out); }
@@ -28,6 +33,10 @@
     linear-gradient(160deg, #eef3ff, #fff 45%);
   box-shadow: 0 6px 24px rgb(0 0 0 / .35);
 }
+
+/* inspector: Open in Browser Tab takes the row, Mail is an icon beside it */
+.pv-acts .btnrow.grow .ib { white-space: nowrap; min-width: 0; }
+.pv-acts .btnrow.grow .ib:not(:first-child) { flex: 0 0 36px; }
 
 /* inspector: the table of contents shows page numbers quietly, not as count badges */
 .pv-toc .li { min-height: 28px; padding-block: 3px; }

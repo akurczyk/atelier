@@ -94,12 +94,17 @@ class Calculator {
   onDrop(p) { this.expr += p.text; this.exprEl.value = this.expr; this.preview(); }
   getMenu() {
     return [{ title: 'File', items: [
-      { label: 'New Calculator', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('calculator', {}) },
+      { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('calculator', {}) },
     ] }, { title: 'Edit', items: [
       { label: 'Copy Result', icon: 'copy', action: () => { const t = this.resEl.textContent.replace(/^= /, ''); navigator.clipboard?.writeText(t).catch(() => {}); toast('Copied ' + t); }, pin: true },
       { label: 'Clear', icon: 'x', action: () => this.press('clear') },
-      { label: 'Clear History', icon: 'trash', action: () => { this.history = []; this.ctx.refresh(); this.ctx.persist(); } },
+      { label: 'Clear History', icon: 'trash', disabled: !this.history.length, action: () => this.clearHistory() },
     ] }];
+  }
+  clearHistory() {
+    const before = this.history;
+    this.history = []; this.ctx.refresh(); this.ctx.persist();
+    toast('History cleared', { undo: () => { this.history = before; this.ctx.refresh(); this.ctx.persist(); } });
   }
   getInspector() {
     return { scope: 'calculator', sections: [
