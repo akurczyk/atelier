@@ -92,7 +92,7 @@ body.dnd-active, body.dnd-active * { user-select: none !important; cursor: grabb
 .swatch.none::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1.5px; background: var(--danger); transform: rotate(45deg); }
 .swatch.none.active { box-shadow: 0 0 0 2px var(--bg-window), 0 0 0 4px var(--fg-3); }
 
-.menubar { display: flex; flex-wrap: wrap; gap: 0; padding: 2px 9px 8px; }
+.menubar { display: flex; flex-wrap: nowrap; gap: 0; padding: 2px 9px 8px; overflow: hidden; }
 .menubar button {
   border: 0; background: transparent; padding: 4px 5px; border-radius: var(--r-sm);
   font-size: var(--fs-sm); font-weight: 500; color: var(--fg);
@@ -249,6 +249,10 @@ body.overview-open .window.drop-hover::after { box-shadow: inset 0 0 0 calc(4px 
   box-shadow: var(--shadow-pop); opacity: 0; transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
   pointer-events: none;
 }
+.toast.has-action.show { pointer-events: auto; }
+.toast.has-action { display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.toast-undo { border: 0; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: var(--fs-sm); padding: 3px 10px; border-radius: 8px; }
+.toast-undo:hover { background: var(--accent); color: var(--accent-fg); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* Shown only if the app fails to boot (see index.html) */

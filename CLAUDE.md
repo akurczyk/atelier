@@ -63,6 +63,36 @@ simplified and all their data is fake. See README.md for the user-facing tour.
    Apps register their folder with `vfs.registerFolder` and open a file passed as `params.id`.
    Fake streaming catalogs (Music, Watch, App Store) are the exception.
 
+## App conventions (every app follows these)
+
+1. **Menus**, in this order: `File` · `Edit` · view-type menus (`View`, `Format`, `Insert`…) · `Go` ·
+   app-specific menus · `Window` (added by the panel). At most 5 menus before Window, so the menu
+   bar fits on one line. The first menu is always **File** and holds, as they apply:
+   `New ‹Thing›` (Alt+N, opens a new window; apps with nothing to create: `New Window`),
+   `Open in New Window`, ─, `Rename…`, `Duplicate`, `Show in Files`, ─, `Delete…`.
+2. **"New" appears once on screen**: the `+` action on the inspector's first section header, with
+   the tooltip `New ‹thing› (Alt+N)`. No extra "New" button in the same section, no pin for it.
+3. **Quick-action pins** (`pin: true`) only for commands that have no control in the inspector
+   (e.g. Get Mail, Undo/Redo, Copy Result). At most 3.
+4. **Show in Files** in every app whose documents are files: the File menu and the collapsed
+   Info/Manage section, always that label and the `folder` icon, via `ctx.reveal(nodeId)` (opens
+   the folder with the file selected).
+5. **Opening**: click/double-click opens in place; Alt opens a new window; apps that navigate in
+   place have `Open in New Window` in File and the note "Alt-click opens in a new window." in their
+   navigation section. Back/Forward are `Mod+[` / `Mod+]` in every app with history; Esc goes back
+   to the list.
+6. **Confirmations**: what can't be undone asks with a sheet (`ctx.confirm`) and its command ends
+   in "…" (Delete…, Empty Trash…, Clear History…). What can be undone happens at once and shows
+   `toast(msg, { undo })` (from util.js) with an Undo button; no "…".
+7. **Naming**: Title Case for menu items, section titles and button labels; sentence case for
+   field labels and notes. Search placeholders read "Search ‹things›". Use the same label for the
+   same action everywhere (`Open in Browser Tab`, `Show in Files`, `Delete…`).
+8. **Delete buttons**: in a selection row, an icon-only danger trash at the end (tooltip
+   `Delete…`); in a collapsed Manage section, a labelled `Delete…`.
+9. **No duplicates**: a control lives in one inspector section; the window content does not repeat
+   the inspector's controls (no button bars in windows) and the inspector does not repeat
+   information the window already shows, unless it is the selection's editable form.
+
 ## Architecture map
 
 - `index.html` loads the CSS files (tokens, shell, window, inspector, apps, launcher, icons, dock,

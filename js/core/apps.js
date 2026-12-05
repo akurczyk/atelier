@@ -25,7 +25,6 @@ import video from '../apps/video.js';
 import store from '../apps/store.js';
 
 export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator, store };
-/** Curated order of the Launcher grid; apps not listed follow A–Z. */
 
 export function appForNode(node) {
   if (!node) return 'files';

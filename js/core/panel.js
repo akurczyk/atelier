@@ -155,7 +155,7 @@ function desktopInspector() {
           type: 'gallery', id: 'wp', value: settings.get('wallpaper'),
           options: Object.entries(wallpapers).map(([id, w]) => ({ value: id, label: w.name, css: wallpaperThumb(id, settings.get('wallpaperColor')) })),
           onChange: v => settings.set('wallpaper', v),
-        }],
+        }, { type: 'buttons', id: 'wpmore', grow: true, buttons: [{ label: 'More in Settings…', icon: 'settings', action: () => wm.open('settings', { section: 'wallpaper' }) }] }],
       },
       {
         title: 'Getting Around', collapsed: true,

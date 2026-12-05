@@ -105,10 +105,17 @@ export function isEditable(el) {
 }
 
 let toastEl, toastT;
-export function toast(msg) {
+/** A short notice at the bottom of the screen. `undo`: a function → the toast offers Undo. */
+export function toast(msg, { undo } = {}) {
   if (!toastEl) { toastEl = h('div', { class: 'toast' }); document.getElementById('screen').append(toastEl); }
-  toastEl.textContent = msg;
+  toastEl.replaceChildren(h('span', null, msg));
+  if (undo) {
+    const b = h('button', { class: 'toast-undo' }, 'Undo');
+    b.addEventListener('click', () => { toastEl.classList.remove('show'); undo(); });
+    toastEl.append(b);
+  }
+  toastEl.classList.toggle('has-action', !!undo);
   requestAnimationFrame(() => toastEl.classList.add('show'));
   clearTimeout(toastT);
-  toastT = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  toastT = setTimeout(() => toastEl.classList.remove('show'), undo ? 5000 : 1800);
 }

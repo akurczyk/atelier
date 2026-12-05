@@ -207,6 +207,8 @@ function makeCtx(win) {
     open: (appId, params, o = {}) => open(appId, params, o),
     openNode: (node, o = {}) => openNode(node, o),
     openURL: url => open('browser', { url }),
+    /** Show a file in Files: its folder, with the file selected. */
+    reveal: nodeId => { const n = vfs.get(nodeId); return n ? open('files', { id: n.parent || 'root', select: n.id }) : null; },
     sheet: o => sheets.openSheet(win, o),
     prompt: o => sheets.prompt(win, o),
     confirm: o => sheets.confirm(win, o),
