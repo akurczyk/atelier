@@ -445,3 +445,6 @@ body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; }
 .viewer-img.fade { animation: viewer-fade .5s var(--ease-out); }
 @keyframes viewer-fade { from { opacity: 0; transform: scale(.985); } }
 ::highlight(atelier-find-cur) { background-color: rgb(249 115 22 / .75); color: #fff; }
+
+/* Placeholder for apps being built */
+.app-placeholder { flex: 1; display: grid; place-items: center; color: var(--fg-3); font-size: var(--fs-xl); }

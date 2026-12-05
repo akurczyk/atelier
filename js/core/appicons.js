@@ -166,6 +166,7 @@ function hashHue(s) {
 const specs = new Map();
 function spec(app) {
   const id = String(app?.id || '').toLowerCase();
+  if (app?.iconSpec) return app.iconSpec; // an app may ship its own { color, glyph: c => svg }
   const known = GLYPHS[id] || GLYPHS[ALIAS[id]];
   if (known) return known;
   const key = id + '|' + (app?.icon || '');

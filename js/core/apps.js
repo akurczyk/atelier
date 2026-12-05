@@ -23,8 +23,20 @@ import music from '../apps/music.js';
 import assistant from '../apps/assistant.js';
 import video from '../apps/video.js';
 import store from '../apps/store.js';
+import photos from '../apps/photos.js';
+import sheets from '../apps/sheets.js';
+import slides from '../apps/slides.js';
+import reader from '../apps/reader.js';
+import maps from '../apps/maps.js';
+import tasks from '../apps/tasks.js';
+import clock from '../apps/clock.js';
+import weather from '../apps/weather.js';
+import voicememos from '../apps/voicememos.js';
+import archive from '../apps/archive.js';
+import fontbook from '../apps/fontbook.js';
 
-export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator, store };
+export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator, store,
+  photos, sheets, slides, reader, maps, tasks, clock, weather, voicememos, archive, fontbook };
 
 export function appForNode(node) {
   if (!node) return 'files';
