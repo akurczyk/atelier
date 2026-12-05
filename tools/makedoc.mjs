@@ -30,31 +30,60 @@ const theme = (page, t) => page.evaluate(async t => (await import('/js/core/sett
 const wait = (page, ms = 700) => page.waitForTimeout(ms);
 const R = (x, y, w, h) => ({ rect: { x, y, w, h } });
 
+const click = async (page, sel, opts = {}) => { const l = page.locator(sel).first(); if (await l.count()) await l.click(opts).catch(() => {}); };
+const nodeId = (page, folder, name) => page.evaluate(async ([folder, name]) =>
+  (await import('/js/core/vfs.js')).vfs.list(folder).find(n => n.name === name)?.id, [folder, name]);
+
 const shots = {
-  // A working desktop: a folder, a document and a mailbox, coloured by project.
+  // A working desktop: icons on the wallpaper, a folder, a document and a mailbox, coloured by project.
   async desktop(page) {
-    const f = await open(page, 'files', { id: 'projectx' }, R(0, 20, 460, 340));
+    const f = await open(page, 'files', { id: 'projectx' }, R(10, 140, 450, 330));
     await color(page, f, '#8b5cf6');
-    const m = await open(page, 'mail', {}, R(560, 40, 490, 560));
+    const m = await open(page, 'mail', {}, R(640, 20, 420, 560));
     await color(page, m, '#10b981');
-    const e = await open(page, 'editor', { id: 'welcome' }, R(250, 250, 600, 610));
+    const e = await open(page, 'editor', { id: 'doc-essay' }, R(330, 250, 560, 620));
     await color(page, e, '#3b82f6');
   },
+  // The desktop as a document: Home/Desktop on the wallpaper, one icon selected, the colour filter.
+  async deskicons(page) {
+    const w = await open(page, 'notes', {}, R(560, 120, 440, 420));
+    await color(page, w, '#eab308');
+    await page.evaluate(async () => (await import('/js/core/wm.js')).wm.deactivate());
+    await click(page, '#workspace .desk-item >> nth=0');
+  },
+  // Files on a smart folder (a saved query), a photo selected: the inspector is its property sheet.
   async files(page) {
-    await open(page, 'files', { id: 'root' }, R(60, 40, 860, 600));
-    await wait(page, 300);
-    const item = page.locator('.win-body.app-files').getByText('Documents', { exact: true }).first();
-    if (await item.count()) await item.click().catch(() => {});
+    await open(page, 'files', { id: 'smart-lisbon' }, R(40, 20, 900, 620));
+    await wait(page, 500);
+    await click(page, '.win-body.app-files .fitem >> nth=1');
   },
-  async editor(page) {
-    await open(page, 'editor', { id: 'welcome' }, R(80, 20, 800, 700));
-    await wait(page, 300);
-    const p = page.locator('.win-body.app-editor h2').first();
-    if (await p.count()) await p.click().catch(() => {});
+  // The three inspector tiers, on a note.
+  async tiers(page) {
+    await open(page, 'notes', {}, R(60, 40, 620, 520));
   },
-  async mail(page) { await open(page, 'mail', {}, R(40, 30, 960, 660)); },
-  async messages(page) { await open(page, 'messages', {}, R(80, 40, 760, 620)); },
+  // Show Properties (Mod+I): the Star's property sheet, floating over the selection.
+  async props(page) {
+    await open(page, 'files', { id: 'photos-lisbon' }, R(20, 20, 760, 560));
+    await wait(page, 500);
+    await click(page, '.win-body.app-files .fitem >> nth=0');
+    await wait(page, 200);
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+I' : 'Control+I');
+    await wait(page, 600);
+  },
+  // A file drawer: Music's library mounted as Home/Music, browsed in Files.
+  async musicmount(page) {
+    await open(page, 'files', { id: 'mnt:music:albums' }, R(40, 20, 900, 620));
+    await wait(page, 600);
+    await click(page, '.win-body.app-files .fitem >> nth=0');
+  },
+  async photos(page) { await open(page, 'photos', {}, R(20, 10, 1030, 720)); await wait(page, 900); },
   async calendar(page) { await open(page, 'calendar', {}, R(30, 20, 1000, 700)); },
+  async tasks(page) { await open(page, 'tasks', {}, R(60, 40, 820, 600)); },
+  async sheets(page) {
+    const id = await nodeId(page, 'documents', 'Project X budget.sheet');
+    await open(page, 'sheets', { id }, R(30, 20, 980, 640));
+  },
+  async maps(page) { await open(page, 'maps', {}, R(30, 20, 1000, 700)); await wait(page, 900); },
   async music(page) {
     await theme(page, 'dark');
     await open(page, 'music', {}, R(30, 20, 1000, 700));
@@ -65,17 +94,17 @@ const shots = {
   },
   async overview(page) {
     const a = await open(page, 'files', { id: 'root' }); await color(page, a, '#8b5cf6');
-    const b = await open(page, 'editor', { id: 'welcome' }); await color(page, b, '#3b82f6');
-    await open(page, 'mail', {});
+    const b = await open(page, 'editor', { id: 'doc-essay' }); await color(page, b, '#3b82f6');
+    const m = await open(page, 'mail', {}); await color(page, m, '#8b5cf6');
     const c = await open(page, 'calendar', {}); await color(page, c, '#f97316');
-    await open(page, 'notes', {});
+    await open(page, 'photos', {});
     await open(page, 'calculator', {});
     await wait(page, 500);
     await page.click('#dock .dock-sys[aria-label="All Windows"]');
     await wait(page, 1100);
   },
   async launcher(page) {
-    await open(page, 'editor', { id: 'welcome' }, R(200, 60, 700, 600));
+    await open(page, 'editor', { id: 'doc-essay' }, R(200, 60, 700, 600));
     await wait(page, 300);
     await page.click('#dock .dock-sys[aria-label="Launcher"]');
     await wait(page, 900);
@@ -89,7 +118,7 @@ async function capture() {
     if (only && !only.has(name)) continue;
     let ok = false;
     for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'en-GB', timezoneId: 'Europe/Lisbon' });
       // Screenshots start from an empty desktop: no welcome document.
       await ctx.addInitScript(() => localStorage.setItem('atelier.v1.settings', JSON.stringify({ welcomeAtStartup: false })));
       const page = await ctx.newPage();
@@ -98,6 +127,7 @@ async function capture() {
       page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       try {
         await page.goto(url, { waitUntil: 'load' });
+        await page.waitForFunction(() => window.__atelierBooted, null, { timeout: 30000 });   // boot is async (vfs.init)
         // A generated desktop picture: the default Tiger photo is not ours to redistribute (see NOTICE.md).
         await page.evaluate(async () => (await import('/js/core/settings.js')).settings.set('wallpaper', 'tide'));
         await wait(page, 900);
@@ -105,7 +135,7 @@ async function capture() {
         await wait(page, 900);
         // Move the pointer out of the way (no hover states, no hot corners).
         await page.mouse.move(1100, 450);
-        await page.screenshot({ path: path.join(imgDir, name + '.jpg'), type: 'jpeg', quality: 74 });
+        await page.screenshot({ path: path.join(imgDir, name + '.jpg'), type: 'jpeg', quality: 66 });
         ok = errors.length === 0;
         console.log(`${ok ? 'ok  ' : 'warn'} ${name}${errors.length ? ' — ' + errors.join(' | ') : ''}`);
       } catch (e) {
@@ -146,19 +176,16 @@ async function icons() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const page = await (await browser.newContext()).newPage();
   await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__atelierBooted, null, { timeout: 30000 });
   const list = await page.evaluate(async () => {
     const { appIconMarkup } = await import('/js/core/appicons.js');
     const { apps } = await import('/js/core/apps.js');
-    const want = ['files', 'editor', 'preview', 'viewer', 'draw', 'notes', 'mail', 'messages', 'calendar', 'contacts',
-      'music', 'video', 'assistant', 'browser', 'terminal', 'calculator', 'settings', 'store', 'appstore'];
-    const fallback = { preview: { id: 'preview', icon: 'image' }, store: { id: 'store', icon: 'download' } };
-    return want.filter(id => apps[id] || fallback[id]).map(id => [id, appIconMarkup(apps[id] || fallback[id], 64)
+    return Object.keys(apps).map(id => [id, appIconMarkup(apps[id], 64)
       .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')]);
   });
   const dir = path.join(imgDir, 'icons');
   fs.mkdirSync(dir, { recursive: true });
   for (const [id, svg] of list) fs.writeFileSync(path.join(dir, id + '.svg'), svg);
-  if (fs.existsSync(path.join(dir, 'appstore.svg'))) fs.copyFileSync(path.join(dir, 'appstore.svg'), path.join(dir, 'store.svg'));
   await browser.close();
   console.log(`icons: ${list.map(l => l[0]).join(' ')}`);
 }

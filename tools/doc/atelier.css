@@ -228,3 +228,18 @@ table.keys td.where { font: 700 6.8pt/1.6 var(--sans); letter-spacing: .14em; te
 table.keys td { padding: 1.2mm 2mm 1.2mm 0; }
 table.keys td.where { padding-top: 2.6mm; }
 table.keys kbd { font-size: 6.8pt; padding: .5mm 1.1mm .6mm; }
+
+/* --- Tables of document kinds and queries; app groups ------------------------- */
+table.kinds td { padding: 1.35mm 3mm 1.35mm 0; }
+table.kinds code, table.query code { font-size: 7.6pt; padding: .1mm .8mm; }
+table.query { margin: 1mm 0 0; }
+table.query td { padding: 1.4mm 3mm 1.4mm 0; }
+table.query td:first-child { width: 72mm; font-weight: 400; }
+h3.group { font: 700 6.8pt/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); margin: 4.5mm 0 2.6mm; }
+.apps + h3.group { margin-top: 5mm; }
+table.rules-short td { padding: 1.5mm 3mm 1.5mm 0; }
+table.rules-short td:first-child { width: 38mm; }
+table.star { margin-top: 1.5mm; font-size: 8pt; }
+table.star th { border-bottom-color: #c9cfdc; }
+table.star td { border-bottom-color: #e2e6ef; padding: 1.6mm 3mm 1.6mm 0; font-weight: 400; color: var(--ink-2); }
+table.star td:first-child { width: 50%; }
