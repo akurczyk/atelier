@@ -266,7 +266,12 @@
 /* ---------- Draw ------------------------------------------------------- */
 .app-draw { background: var(--bg-sunken); }
 .draw-desk { flex: 1; overflow: auto; display: flex; padding: 32px; outline: none; }
-.draw-svg { margin: auto; flex: none; display: block; box-shadow: 0 0 0 .5px rgb(0 0 0 / .15), 0 2px 6px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .12); user-select: none; touch-action: none; }
+.draw-svg { margin: auto; flex: none; display: block; overflow: visible; user-select: none; touch-action: none; }
+.draw-svg .ab { stroke: rgb(0 0 0 / .14); stroke-width: .5px; vector-effect: non-scaling-stroke; }
+.draw-svg .overlay .ab-label { fill: var(--fg-3); font-family: var(--font-display); cursor: pointer; user-select: none; }
+.draw-svg .overlay .ab-label.on { fill: var(--accent); font-weight: 600; }
+.draw-svg .overlay .scope-box { fill: none; stroke: var(--fg-3); pointer-events: none; }
+.draw-svg .overlay .guide { stroke: var(--danger); pointer-events: none; shape-rendering: crispEdges; }
 .draw-svg[data-tool]:not([data-tool=select]) { cursor: crosshair; }
 .draw-svg .shapes [data-id] { cursor: default; }
 .draw-svg[data-tool=select] .shapes [data-id] { cursor: move; }
