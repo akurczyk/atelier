@@ -6,7 +6,7 @@
 // Field types: text, textarea, number, slider, color, toggle, select, segmented,
 //              buttons, list, info, preview, tags, gallery, note,
 //              date, time, calendar (month navigator), progress.
-// List items may carry { avatar: {text, color}, badge, strong, menu } besides icon/color/sub; a list with
+// List items may carry { avatar: {text, color}, badge, strong, menu, drop: { accepts, onDrop } } besides icon/color/sub; a list with
 // `multi: true, onSelectMany(ids, e)` supports Mod-click (toggle) and Shift-click (range) selection.
 // If a structural change rebuilds the form while a text field has focus, the focus
 // (and caret) moves to the rebuilt field with the same id, so search-as-you-type works.
@@ -298,6 +298,11 @@ function build(f) {
           }
           b.anchor = cur ? (cur.id ?? cur.label) : null;
           cur?.action ? cur.action(e) : d.onSelect?.(cur, e);
+        });
+        // drop target: item.drop = { accepts(payload) → bool, onDrop(payload, info) } (e.g. a mailbox, an album)
+        if (it.drop) dnd.register(el, {
+          accepts: p => !!b.def.items[i]?.drop?.accepts?.(p),
+          onDrop: (p, info) => b.def.items[i]?.drop?.onDrop?.(p, info),
         });
         // per-item right-click menu: item.menu = [menu items] or () => [menu items]
         el.addEventListener('contextmenu', e => {
