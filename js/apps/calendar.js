@@ -3,8 +3,9 @@
 // Everything else — the month navigator, Today, the view, the selected event's details,
 // calendars and view options — lives in the inspector.
 import { h, toast, clamp } from '../core/util.js';
-import { makeStore, newId, isoDate, isoLocal, parseLocal, sameDay } from './lib/store.js';
-import { people } from './lib/people.js';
+import { isoDate, isoLocal, parseLocal, sameDay } from './lib/store.js';
+import { view, calendars, calOf as calOfStore, events, eventById, eventOf, birthdays, onChange, defaultCal, createEvent, updateEvent, removeEvent as removeEventFile, createCalendar, setCalendar, FOLDER } from './lib/calstore.js';
+import { vfs } from '../core/vfs.js';
 
 const DAY = 864e5;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -15,57 +16,16 @@ const fmtTime = m => { const d = new Date(2000, 0, 1, 0, m); return d.toLocaleTi
 const shiftDays = (s, n) => { const d = parseLocal(s); return isoLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes())); };
 const fmtDur = m => (m >= 60 ? `${Math.floor(m / 60)} h` + (m % 60 ? ` ${m % 60} min` : '') : `${m} min`);
 
-function seed() {
-  const now = new Date();
-  const mon = addDays(now, -((now.getDay() + 6) % 7));
-  const at = (dd, hh, mm = 0) => isoLocal(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + dd, hh, mm));
-  const e = (cal, title, start, end, extra = {}) => ({ id: newId('e'), cal, title, start, end, allDay: false, location: '', notes: '', ...extra });
-  return {
-    calendars: [
-      { id: 'work', name: 'Work', color: '#3b82f6', visible: true },
-      { id: 'home', name: 'Home', color: '#10b981', visible: true },
-      { id: 'personal', name: 'Personal', color: '#8b5cf6', visible: true },
-      { id: 'birthdays', name: 'Birthdays', color: '#ec4899', visible: true, virtual: true },
-    ],
-    settings: { weekStart: 1, weekends: true, hourH: 44 },
-    events: [
-      e('work', 'Design review', at(0, 10), at(0, 11, 30), { location: 'Studio', notes: 'Inspector mockups, round two.' }),
-      e('work', 'Roadmap sync', at(1, 14), at(1, 15), { location: 'Room 3', notes: 'Agenda in Project X/Roadmap.doc' }),
-      e('personal', 'Climbing', at(3, 19), at(3, 21), { location: 'Boulder gym' }),
-      e('work', 'Focus time', at(2, 9), at(2, 12)),
-      e('work', 'Lunch with Priya', at(2, 12, 30), at(2, 13, 30), { location: 'Café Lumen' }),
-      e('home', 'Groceries', at(4, 17, 30), at(4, 18, 15)),
-      e('work', '1:1 Theo', at(4, 11), at(4, 11, 30)),
-      e('home', 'Sunday lunch at Mum’s', at(6, 13), at(6, 16), { location: 'Mum’s place' }),
-      e('personal', 'Essay deadline', at(9, 0), at(9, 0), { allDay: true, notes: 'Send to Priya.' }),
-      e('personal', 'Weekend in the mountains', at(12, 0), at(13, 0), { allDay: true }),
-      e('work', 'Team offsite', at(-5, 0), at(-4, 0), { allDay: true }),
-      e('work', 'Standup', at(7, 9, 30), at(7, 9, 45)),
-      e('work', 'Design review', at(7, 10), at(7, 11, 30)),
-    ],
-  };
-}
-const store = makeStore('calendar', seed);
-const S = () => store.data;
-const calOf = id => S().calendars.find(c => c.id === id) || S().calendars[0];
-
-// Birthdays come from Contacts (read-only events).
-function birthdays(y0, y1) {
-  const out = [];
-  for (const c of people.data.list) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(c.birthday || '')) continue;
-    for (let y = y0; y <= y1; y++) {
-      const d = `${y}${c.birthday.slice(4)}T00:00`;
-      out.push({ id: `bd-${c.id}-${y}`, cal: 'birthdays', title: `${c.name.split(' ')[0]}’s birthday`, start: d, end: d, allDay: true, readOnly: true, contactId: c.id, location: '', notes: `${c.name} turns ${y - +c.birthday.slice(0, 4)}.` });
-    }
-  }
-  return out;
-}
-function allEvents(around = new Date()) {
+// Events are .ics files in Home/Calendar/<Calendar>/ (see lib/calstore.js); view prefs are a small store.
+const S = () => view.data;
+const calOf = id => calOfStore(id);
+function allEvents(around = new Date(), extra = null) {
   const y = around.getFullYear();
-  return [...S().events, ...birthdays(y - 1, y + 1)];
+  const list = [...events(), ...birthdays(y - 1, y + 1)];
+  if (extra && !list.some(e => e.id === extra.id)) list.push(extra);
+  return list;
 }
-const visibleEvents = around => allEvents(around).filter(e => calOf(e.cal)?.visible !== false);
+const visibleEvents = (around, extra) => allEvents(around, extra).filter(e => calOf(e.cal)?.visible !== false);
 const onDay = (e, day) => (e.allDay ? dayOf(e.start) <= day && day <= dayOf(e.end) : sameDay(parseLocal(e.start), day));
 
 /** Lay out overlapping timed events side by side: adds .lane and .lanes */
@@ -90,21 +50,26 @@ class Calendar {
   mount(el, params, ctx) {
     this.ctx = ctx;
     this.view = params.view || 'week';
-    this.date = params.date ? dayOf(params.date) : new Date();
+    // params.id: an event file opened from Files (it may live outside Home/Calendar)
+    const opened = params.id ? eventOf(vfs.get(params.id)) : null;
+    if (opened && !opened.cal) this.extId = opened.id;
+    this.date = opened ? dayOf(opened.start) : params.date ? dayOf(params.date) : new Date();
     this.date = new Date(this.date.getFullYear(), this.date.getMonth(), this.date.getDate());
-    this.selId = params.event || null;
+    this.selId = opened ? opened.id : params.event || null;
     this.root = h('div', { class: 'cal', tabIndex: 0 });
     el.append(this.root);
     this.root.addEventListener('keydown', e => this.onKey(e));
-    this.off = [store.on(() => this.render()), people.on(() => this.render())];
+    this.off = [onChange(() => { if (this.selId && !this.sel) this.selId = null; this.render(); })];
     this.render();
     this.scrollToMorning();
     this.tick = setInterval(() => this.placeNow(), 60_000);
   }
   unmount() { this.off.forEach(f => f()); clearInterval(this.tick); }
   focus() { this.root.focus({ preventScroll: true }); }
-  serialize() { return { view: this.view, date: isoDate(this.date), event: this.selId }; }
-  get sel() { return this.selId ? allEvents(this.date).find(e => e.id === this.selId) || null : null; }
+  serialize() { return { view: this.view, date: isoDate(this.date), event: this.selId, ...(this.extId ? { id: this.extId } : null) }; }
+  get extra() { return this.extId ? eventOf(vfs.get(this.extId)) : null; }
+  visible(around) { return visibleEvents(around, this.extra); }
+  get sel() { return this.selId ? allEvents(this.date, this.extra).find(e => e.id === this.selId) || eventById(this.selId) : null; }
   get hh() { return S().settings.hourH; }
   emit() { this.ctx.emit('selectionchange', { date: isoDate(this.date), view: this.view, sel: this.selId }); }
 
@@ -166,7 +131,7 @@ class Calendar {
   }
   weekView() {
     const days = this.days(), hh = this.hh, today = new Date();
-    const evs = visibleEvents(this.date);
+    const evs = this.visible(this.date);
     const head = h('div', { class: 'cw-head' }, h('div', { class: 'cw-gut' }), days.map(d => {
       const b = h('button', { class: 'cw-day' + (sameDay(d, today) ? ' today' : '') + (sameDay(d, this.date) ? ' cur' : '') }, h('span', null, d.toLocaleDateString(undefined, { weekday: 'short' })), h('b', null, d.getDate()));
       b.addEventListener('click', () => { this.date = d; this.render(); });
@@ -213,7 +178,7 @@ class Calendar {
     const d = this.date, ws = S().settings.weekStart, today = new Date();
     const first = new Date(d.getFullYear(), d.getMonth(), 1);
     const start = addDays(first, -((first.getDay() - ws + 7) % 7));
-    const evs = visibleEvents(d);
+    const evs = this.visible(d);
     const dows = h('div', { class: 'cm-dows' }, Array.from({ length: 7 }, (_, i) => h('span', null, addDays(start, i).toLocaleDateString(undefined, { weekday: 'short' }))));
     this.cells = [];
     const grid = h('div', { class: 'cm-grid' }, Array.from({ length: 42 }, (_, i) => {
@@ -325,25 +290,24 @@ class Calendar {
   }
 
   // ------------------------------------------------------------------ model
-  defaultCal() { return S().calendars.find(c => !c.virtual && c.visible)?.id || 'work'; }
-  create(day, a, b, allDay = false) {
-    const e = { id: newId('e'), cal: this.defaultCal(), title: 'New Event', start: atMin(day, a), end: atMin(day, allDay ? 0 : b), allDay, location: '', notes: '' };
-    S().events.push(e);
-    this.selId = e.id;
+  defaultCal() { return defaultCal(); }
+  create(day, a, b, allDay = false, fields = {}) {
     this.date = day;
-    store.commit({ id: e.id });
-    setTimeout(() => { const f = document.querySelector('#panel .f-evtitle input'); f?.focus(); f?.select(); }, 60);
+    const e = createEvent({ cal: this.defaultCal(), title: 'New Event', ...fields, ...this.norm({ start: atMin(day, a), end: atMin(day, allDay ? 0 : b), allDay }) });
+    this.selId = e.id;
+    this.render();
+    if (!fields.title) setTimeout(() => { const f = document.querySelector('#panel .f-evtitle input'); f?.focus(); f?.select(); }, 60);
     return e;
   }
   /** Public hook (Companion): add an event on `date` (minutes from midnight) and select it. */
-  addEvent({ date, startMin = 0, endMin = 0, allDay = false, ...fields }) {
-    const e = this.create(date, startMin, endMin, allDay);
-    this.update(e, fields);
-    return e;
+  addEvent({ date, startMin = 0, endMin = 0, allDay = false, id, readOnly, ...fields }) {
+    const { start, end, ...rest } = fields;
+    const e = this.create(date, startMin, endMin, allDay, rest);
+    return start ? this.update(e, { start, end: end || start, allDay }) || e : e;
   }
   /** Public hook (Companion): delete an event by id. */
   removeEvent(id) {
-    const e = S().events.find(x => x.id === id);
+    const e = eventById(id);
     if (e) this.remove(e);
   }
   newEventNow() {
@@ -351,33 +315,36 @@ class Calendar {
     const m = sameDay(this.date, n) ? Math.min(23 * 60, (n.getHours() + 1) * 60) : 9 * 60;
     this.create(this.date, m, m + 60);
   }
+  /** Keep end after start (timed) / not before start (all-day). */
+  norm(e) {
+    const x = { ...e };
+    if (!x.allDay && mins(x.end) <= mins(x.start) && sameDay(parseLocal(x.end), parseLocal(x.start))) x.end = atMin(dayOf(x.start), Math.min(24 * 60, mins(x.start) + 30));
+    if (x.allDay && x.end < x.start) x.end = x.start;
+    return x;
+  }
   update(e, patch) {
-    if (e.readOnly) return;
-    Object.assign(e, patch);
-    if (!e.allDay && mins(e.end) <= mins(e.start) && sameDay(parseLocal(e.end), parseLocal(e.start))) e.end = atMin(dayOf(e.start), Math.min(24 * 60, mins(e.start) + 30));
-    if (e.allDay && e.end < e.start) e.end = e.start;
-    store.commit({ id: e.id });
+    if (!e || e.readOnly) return null;
+    const next = this.norm({ ...e, ...patch });
+    const changed = {};
+    for (const k of Object.keys(next)) if (next[k] !== e[k]) changed[k] = next[k];
+    return Object.keys(changed).length ? updateEvent(e.id, changed) : e;
   }
   remove(e) {
-    if (e.readOnly) return;
-    S().events = S().events.filter(x => x !== e);
+    if (!e || e.readOnly) return;
     this.selId = null;
-    store.commit({});
+    if (e.id === this.extId) this.extId = null;
+    removeEventFile(e.id);
     toast(`Deleted “${e.title}”`);
   }
   duplicate(e) {
-    const c = { ...e, id: newId('e'), title: e.title };
-    Object.assign(c, { start: shiftDays(e.start, 1), end: shiftDays(e.end, 1) });
-    S().events.push(c);
+    const { id, uid, ...rest } = e;
+    const c = createEvent({ ...rest, start: shiftDays(e.start, 1), end: shiftDays(e.end, 1) });
     this.selId = c.id;
-    store.commit({ id: c.id });
+    this.render();
   }
   async newCalendar() {
-    const name = await this.ctx.prompt({ title: 'New Calendar', message: 'Calendars group events and give them a color.', value: 'Untitled', ok: 'Create' });
-    if (!name) return;
-    const colors = ['#f97316', '#06b6d4', '#eab308', '#ef4444', '#64748b'];
-    S().calendars.splice(S().calendars.length - 1, 0, { id: newId('cal'), name, color: colors[S().calendars.length % colors.length], visible: true });
-    store.commit({});
+    const name = await this.ctx.prompt({ title: 'New Calendar', message: 'A calendar is a folder in Home/Calendar; it groups events and gives them a color.', value: 'Untitled', ok: 'Create' });
+    if (name) createCalendar(name);
   }
 
   // ------------------------------------------------------------------ menus & inspector
@@ -404,8 +371,8 @@ class Calendar {
   }
 
   getInspector() {
-    const e = this.sel, st = S().settings;
-    const near = visibleEvents(this.date);
+    const e = this.sel, st = S().settings, commit = () => view.commit({});
+    const near = this.visible(this.date);
     const marks = [...new Set(near.flatMap(x => (x.allDay ? Array.from({ length: Math.round((dayOf(x.end) - dayOf(x.start)) / DAY) + 1 }, (_, i) => isoDate(addDays(dayOf(x.start), i))) : [x.start.slice(0, 10)])))];
     const sections = [
       // 1 · always open: moving around in time
@@ -435,7 +402,7 @@ class Calendar {
           ? { type: 'date', id: 'edate', label: 'Ends', value: e.end.slice(0, 10), min: e.start.slice(0, 10), onChange: v => this.update(e, { end: atMin(dayOf(v), 0) }) }
           : { type: 'time', id: 'stime', label: 'Starts', value: e.start.slice(11, 16), step: 300, onChange: v => { const [hh, mm] = v.split(':').map(Number); const ns = hh * 60 + mm; this.update(e, { start: atMin(dayOf(e.start), ns), end: atMin(dayOf(e.start), Math.min(24 * 60, ns + (en - s))) }); } },
         e.allDay ? null : { type: 'time', id: 'etime', label: 'Ends', value: e.end.slice(11, 16), step: 300, onChange: v => { const [hh, mm] = v.split(':').map(Number); this.update(e, { end: atMin(dayOf(e.start), hh * 60 + mm) }); } },
-        { type: 'select', id: 'cal', label: 'Calendar', value: e.cal, options: S().calendars.filter(c => !c.virtual).map(c => ({ value: c.id, label: c.name })), onChange: v => this.update(e, { cal: v }) },
+        { type: 'select', id: 'cal', label: 'Calendar', value: e.cal || '', options: [...(e.cal ? [] : [{ value: '', label: 'Not in a calendar' }]), ...calendars().filter(c => !c.virtual).map(c => ({ value: c.id, label: c.name }))], onChange: v => { if (v) { this.update(e, { cal: v }); if (e.id === this.extId) this.extId = null; } } },
         { type: 'text', id: 'loc', icon: 'map-pin', value: e.location, placeholder: 'Location', onChange: v => this.update(e, { location: v.trim() }) },
         { type: 'textarea', id: 'notes', rows: 3, value: e.notes, placeholder: 'Notes', onChange: v => this.update(e, { notes: v }) },
         { type: 'note', id: 'dur', text: e.allDay ? `${Math.round((dayOf(e.end) - dayOf(e.start)) / DAY) + 1} day(s)` : `${fmtTime(s)} – ${fmtTime(en)} · ${fmtDur(Math.max(0, en - s))}` },
@@ -446,7 +413,7 @@ class Calendar {
         ] },
       ] });
     } else {
-      const today = visibleEvents(this.date).filter(x => onDay(x, this.date)).sort((a, b) => (b.allDay - a.allDay) || a.start.localeCompare(b.start));
+      const today = this.visible(this.date).filter(x => onDay(x, this.date)).sort((a, b) => (b.allDay - a.allDay) || a.start.localeCompare(b.start));
       sections.push({ title: 'Day', fields: [
         { type: 'note', id: 'daylabel', text: this.date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) },
         { type: 'list', id: 'dayevs', empty: 'Nothing planned. Drag in the calendar to add an event.',
@@ -454,7 +421,7 @@ class Calendar {
         { type: 'buttons', id: 'new', grow: true, buttons: [{ label: 'New Event', icon: 'plus', action: () => this.newEventNow() }] },
       ] });
       const now = Date.now();
-      const up = visibleEvents(this.date).filter(x => parseLocal(x.end || x.start).getTime() + (x.allDay ? DAY : 0) > now).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 6);
+      const up = this.visible(this.date).filter(x => parseLocal(x.end || x.start).getTime() + (x.allDay ? DAY : 0) > now).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 6);
       sections.push({ title: 'Upcoming', fields: [{
         type: 'list', id: 'up', empty: 'Nothing coming up',
         items: up.map(x => ({ id: x.id, label: x.title, sub: dayOf(x.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + (x.allDay ? '' : ' · ' + fmtTime(mins(x.start))), color: calOf(x.cal).color, action: () => { this.date = dayOf(x.start); this.selId = x.id; this.render(); } })),
@@ -462,14 +429,14 @@ class Calendar {
     }
     // 3 · collapsed: calendars and view options
     sections.push({ title: 'Calendars', collapsed: true, fields: [
-      { type: 'list', id: 'cals', items: S().calendars.map(c => ({ id: c.id, label: c.name, sub: c.visible ? 'Shown' : 'Hidden', color: c.color, active: c.visible, action: () => { c.visible = !c.visible; store.commit({}); } })) },
-      e && !e.readOnly ? { type: 'color', id: 'calcolor', label: `Color of “${calOf(e.cal).name}”`, value: calOf(e.cal).color, onChange: v => { if (v) { calOf(e.cal).color = v; store.commit({}); } } } : null,
-      { type: 'buttons', id: 'newcal', grow: true, buttons: [{ label: 'New Calendar…', icon: 'plus', action: () => this.newCalendar() }] },
+      { type: 'list', id: 'cals', items: calendars().map(c => ({ id: c.id, label: c.name, sub: c.visible ? 'Shown' : 'Hidden', color: c.color, active: c.visible, action: e2 => (e2?.altKey && !c.virtual ? this.ctx.open('files', { id: c.id }) : setCalendar(c.id, { visible: !c.visible })) })) },
+      e && !e.readOnly && e.cal ? { type: 'color', id: 'calcolor', label: `Color of “${calOf(e.cal).name}”`, value: calOf(e.cal).color, onChange: v => { if (v) setCalendar(e.cal, { color: v }); } } : null,
+      { type: 'buttons', id: 'newcal', grow: true, buttons: [{ label: 'New Calendar…', icon: 'plus', action: () => this.newCalendar() }, { icon: 'folder', title: 'Show calendars in Files', action: () => this.ctx.open('files', { id: vfs.get(FOLDER) ? FOLDER : 'root' }) }] },
     ] });
     sections.push({ title: 'View Options', collapsed: true, fields: [
-      { type: 'segmented', id: 'ws', label: 'Week starts on', value: st.weekStart, options: [{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], onChange: v => { st.weekStart = v; store.commit({}); } },
-      { type: 'toggle', id: 'we', label: 'Show weekends', value: st.weekends, onChange: v => { st.weekends = v; store.commit({}); } },
-      { type: 'segmented', id: 'hh', label: 'Hour height', value: st.hourH, options: [{ value: 32, label: 'Compact' }, { value: 44, label: 'Regular' }, { value: 60, label: 'Roomy' }], onChange: v => { st.hourH = v; store.commit({}); this.scrollToMorning(); } },
+      { type: 'segmented', id: 'ws', label: 'Week starts on', value: st.weekStart, options: [{ value: 1, label: 'Monday' }, { value: 0, label: 'Sunday' }], onChange: v => { st.weekStart = v; commit(); } },
+      { type: 'toggle', id: 'we', label: 'Show weekends', value: st.weekends, onChange: v => { st.weekends = v; commit(); } },
+      { type: 'segmented', id: 'hh', label: 'Hour height', value: st.hourH, options: [{ value: 32, label: 'Compact' }, { value: 44, label: 'Regular' }, { value: 60, label: 'Roomy' }], onChange: v => { st.hourH = v; commit(); this.scrollToMorning(); } },
     ] });
     return { scope: 'calendar', sections };
   }

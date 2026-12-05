@@ -1,9 +1,12 @@
 // Contacts: a contact is a card, and the card is the window. The list of people, search,
 // the card's fields (edited in place in the inspector) and actions live in the inspector.
-// Mail, Messages and Calendar (birthdays) all read from the same address book.
+// Mail, Messages and Calendar (birthdays) all read from the same address book. Each card is
+// a vCard file in Home/Contacts (lib/people.js); a .vcf opened from Files shows here too.
 import { h, toast } from '../core/util.js';
+import { bus } from '../core/bus.js';
 import { icon } from '../core/icons.js';
 import { avatar } from '../core/inspector.js';
+import { vfs } from '../core/vfs.js';
 import { people, contact, sortedContacts, avatarOf, addContact, updateContact, removeContact, GROUPS } from './lib/people.js';
 
 const groupOf = id => GROUPS.find(g => g.id === id) || null;
@@ -17,10 +20,11 @@ class Contacts {
     this.root = h('div', { class: 'card-desk' });
     el.append(this.root);
     this.id = contact(params.id) ? params.id : sortedContacts()[0]?.id || null;
-    this.off = people.on(() => { if (!contact(this.id)) this.id = sortedContacts()[0]?.id || null; this.render(); });
+    this.off = [people.on(() => this.refresh()), bus.on('vfs', e => { if (e?.id === this.id && !people.data.list.some(p => p.id === this.id)) this.refresh(); })];
     this.render();
   }
-  unmount() { this.off(); }
+  unmount() { this.off.forEach(f => f()); }
+  refresh() { if (!contact(this.id)) this.id = sortedContacts()[0]?.id || null; this.render(); }
   serialize() { return { id: this.id }; }
   get c() { return contact(this.id); }
   emit() { this.ctx.emit('selectionchange', { id: this.id }); }
@@ -61,7 +65,7 @@ class Contacts {
   }
   async remove() {
     const c = this.c;
-    if (!c || !(await this.ctx.confirm({ title: `Delete ${c.name}?`, message: 'The card is removed from Contacts.', ok: 'Delete', danger: true }))) return;
+    if (!c || !(await this.ctx.confirm({ title: `Delete ${c.name}?`, message: 'The card’s file is deleted from Home/Contacts.', ok: 'Delete', danger: true }))) return;
     removeContact(c.id);
   }
   set(k, v) { updateContact(this.id, { [k]: v }); }
@@ -111,7 +115,11 @@ class Contacts {
       { type: 'textarea', id: 'note', label: 'Note', rows: 3, value: c.note, onChange: v => this.set('note', v) },
     ] });
     sections.push({ title: 'Manage', collapsed: true, fields: [
-      { type: 'buttons', id: 'del', grow: true, buttons: [{ label: 'Delete Contact…', icon: 'trash', danger: true, action: () => this.remove() }] },
+      { type: 'info', id: 'file', rows: [['File', vfs.pathOf(c.id)]] },
+      { type: 'buttons', id: 'del', grow: true, buttons: [
+        { label: 'Show in Files', icon: 'folder', action: () => this.ctx.open('files', { id: vfs.get(c.id)?.parent || 'root' }) },
+        { label: 'Delete…', icon: 'trash', danger: true, action: () => this.remove() },
+      ] },
     ] });
     return { scope: 'contacts', sections };
   }

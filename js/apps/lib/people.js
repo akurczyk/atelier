@@ -1,8 +1,15 @@
-// Contacts store shared by Contacts, Mail and Messages. All people are fictional and
-// all addresses use reserved example domains.
-import { makeStore, newId } from './store.js';
+// The address book shared by Contacts, Mail, Messages, Calendar (birthdays) and Companion.
+// Every contact is an ordinary vCard file in Home/Contacts (`<Name>.vcf`); the file id is the
+// contact id. This module is a façade over those files: it parses them on demand (cached by
+// content) and announces changes whenever the vfs touches one of them. All people are
+// fictional and all addresses use reserved example domains.
+import { vfs } from '../../core/vfs.js';
+import { bus } from '../../core/bus.js';
+import { load } from '../../core/storage.js';
+import { parseVCard, toVCard } from './vcard.js';
 
 export const ME = { id: 'me', name: 'Alex Morgan', email: 'alex@atelier.example' };
+export const FOLDER = 'contacts';
 const COLORS = ['#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f97316', '#d97706', '#10b981', '#06b6d4', '#64748b', '#6366f1', '#0d9488', '#db2777'];
 
 const SEED = [
@@ -22,9 +29,81 @@ export const GROUPS = [
   { id: 'friends', name: 'Friends', color: '#10b981' },
   { id: 'family', name: 'Family', color: '#ec4899' },
 ];
+// A group is the card's CATEGORIES value ("Work"); unknown categories keep their own id.
+const groupToCategory = g => (g ? GROUPS.find(x => x.id === g)?.name || g : '');
+const categoryToGroup = cat => (cat ? GROUPS.find(x => x.name.toLowerCase() === cat.toLowerCase())?.id || cat.toLowerCase() : '');
 
-export const people = makeStore('contacts', () => ({ me: { ...ME }, list: SEED.map(c => ({ ...c })) }));
+const fileName = name => `${String(name || 'New Contact').trim().replace(/\//g, '-') || 'New Contact'}.vcf`;
+const toText = c => toVCard({ ...c, category: groupToCategory(c.group) });
 
+// Home/Contacts: seeded with the sample people (or the cards of the old, pre-file address book).
+vfs.registerFolder({
+  id: FOLDER, name: 'Contacts',
+  fill(dir, add) {
+    const old = load('contacts', null)?.list;
+    for (const c of (Array.isArray(old) && old.length ? old : SEED)) add(dir, fileName(c.name), { id: c.id, content: toText(c) });
+  },
+});
+
+// ---------------------------------------------------------------------------- reading
+const parsed = new Map(); // node id → { content, contact }
+function fromNode(n) {
+  if (!n || n.type === 'dir' || n.kind !== 'contact') return null;
+  const hit = parsed.get(n.id);
+  if (hit && hit.content === n.content) return hit.contact;
+  const v = parseVCard(n.content);
+  const c = { id: n.id, name: v.name, email: v.email, phone: v.phone, company: v.company, title: v.title, birthday: v.birthday, address: v.address, note: v.note, favorite: v.favorite, group: categoryToGroup(v.category), extra: v.extra };
+  parsed.set(n.id, { content: n.content, contact: c });
+  return c;
+}
+let ensured = false, cache = null, known = new Set(); // known: ids of listed cards
+function folder() {
+  if (!vfs.root()) return null;
+  if (!ensured) { ensured = true; vfs.ensureFolder(FOLDER); }
+  return vfs.get(FOLDER);
+}
+/** Contact files anywhere below Home/Contacts. */
+function cardNodes() {
+  const out = [], walk = id => vfs.children(id).forEach(n => (n.type === 'dir' ? walk(n.id) : n.kind === 'contact' && out.push(n)));
+  if (folder()) walk(FOLDER);
+  return out;
+}
+function list() {
+  if (!cache) { cache = cardNodes().map(fromNode).filter(Boolean); cache.forEach(c => known.add(c.id)); }
+  return cache;
+}
+const isCard = n => n && n.type !== 'dir' && n.kind === 'contact';
+const inFolder = id => vfs.isAncestor(FOLDER, id);
+
+// Fire on vfs changes that touch the address book.
+function relevant(e) {
+  if (!e || e.type === 'reset') return true;
+  if (e.id === FOLDER || known.has(e.id)) return true;
+  const n = vfs.get(e.id);
+  if (!n) return false;
+  return (isCard(n) && inFolder(n.id)) || (n.type === 'dir' && inFolder(n.id));
+}
+bus.on('vfs', e => {
+  const hit = relevant(e);
+  if (e?.type === 'reset') ensured = false;
+  if (hit) { cache = null; known = new Set(); list(); }
+  // Renaming a card's file in Files or Terminal renames the person (FN follows the file name).
+  const n = e?.type === 'rename' ? vfs.get(e.id) : null;
+  if (isCard(n)) {
+    const c = fromNode(n), base = n.name.replace(/\.[^.]+$/, '').trim();
+    if (c && base && base !== c.name && !new RegExp(`^${c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\d+$`).test(base)) vfs.update(n.id, { content: toText({ ...c, name: base }) });
+  }
+  if (hit) bus.emit('people', e);
+});
+
+export const people = {
+  get data() { return { me: ME, get list() { return list(); } }; },
+  /** Subscribe to address-book changes; returns an unsubscribe function. */
+  on(fn) { return bus.on('people', fn); },
+  folder: FOLDER,
+};
+
+// ---------------------------------------------------------------------------- helpers
 export function colorFor(key = '') {
   let h = 0;
   for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -36,37 +115,48 @@ export function initials(name = '') {
 }
 export const avatarOf = (name, key) => ({ text: initials(name), color: colorFor(key || name) });
 
-export const me = () => people.data.me;
-export const contact = id => people.data.list.find(c => c.id === id) || null;
-export const byEmail = email => people.data.list.find(c => c.email && c.email.toLowerCase() === String(email || '').toLowerCase()) || null;
-export const sortedContacts = () => [...people.data.list].sort((a, b) => a.name.localeCompare(b.name));
+export const me = () => ME;
+/** A contact by id: any contact file, inside Home/Contacts or not (e.g. a .vcf in Downloads). */
+export const contact = id => (id ? list().find(c => c.id === id) || fromNode(vfs.get(id)) : null);
+export const byEmail = email => list().find(c => c.email && c.email.toLowerCase() === String(email || '').toLowerCase()) || null;
+export const sortedContacts = () => [...list()].sort((a, b) => a.name.localeCompare(b.name));
 export function nameFor(addr) {
   if (!addr) return '';
   if (addr.email && addr.email === me().email) return me().name;
   return byEmail(addr.email)?.name || addr.name || addr.email;
 }
+
+// ---------------------------------------------------------------------------- writing
+function ensureDir() {
+  if (folder()) return FOLDER;
+  return vfs.create('root', 'Contacts', { type: 'dir', id: FOLDER }).id;
+}
+/** Create a contact file in Home/Contacts; returns the contact. */
 export function addContact(patch = {}) {
-  const c = { id: newId('c'), name: 'New Contact', email: '', phone: '', company: '', title: '', birthday: '', address: '', note: '', favorite: false, group: '', ...patch };
-  people.data.list.push(c);
-  people.commit({ id: c.id, type: 'add' });
-  return c;
+  const c = { name: 'New Contact', email: '', phone: '', company: '', title: '', birthday: '', address: '', note: '', favorite: false, group: '', ...patch };
+  const n = vfs.create(ensureDir(), fileName(c.name), { kind: 'contact', content: toText(c) });
+  return contact(n.id);
 }
+/** Rewrite the card; a new name renames the file too (one vfs update). */
 export function updateContact(id, patch) {
-  const c = contact(id);
-  if (!c) return;
-  Object.assign(c, patch);
-  people.commit({ id, type: 'update' });
+  const n = vfs.get(id), c = contact(id);
+  if (!n || !c) return;
+  const next = { ...c, ...patch };
+  const up = { content: toText(next) };
+  if (next.name !== c.name) {
+    const ext = /\.[^.]+$/.exec(n.name)?.[0] || '.vcf';
+    up.name = vfs.uniqueName(n.parent, fileName(next.name).replace(/\.vcf$/, ext), id);
+  }
+  vfs.update(id, up);
 }
-export function removeContact(id) {
-  people.data.list = people.data.list.filter(c => c.id !== id);
-  people.commit({ id, type: 'remove' });
-}
+export function removeContact(id) { if (vfs.get(id)) vfs.remove(id); }
+
 /** Parse "Name <a@b>, c@d" into [{name, email}] */
 export function parseAddresses(s) {
   return String(s || '').split(/[,;]/).map(x => x.trim()).filter(Boolean).map(x => {
     const m = /^(.*)<([^>]+)>$/.exec(x);
     const email = (m ? m[2] : x).trim();
-    const c = byEmail(email) || people.data.list.find(p => p.name.toLowerCase() === email.toLowerCase());
+    const c = byEmail(email) || list().find(p => p.name.toLowerCase() === email.toLowerCase());
     if (c) return { name: c.name, email: c.email };
     return { name: m ? m[1].trim().replace(/^"|"$/g, '') : '', email };
   });
