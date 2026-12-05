@@ -12,6 +12,9 @@ import { zoneFor, zoneRect, magnetMove, magnetEdges } from './snapping.js';
 import { dnd } from './dnd.js';
 import * as sheets from './sheet.js';
 import { showPopover, closePopover } from './popover.js';
+import { isInternalLink, openLink } from './links.js';
+import { restoreWindowSet } from './windowsets.js';
+import { openNotice } from './notify.js';
 
 /** Colors a window can wear (null = no color). */
 export const WINDOW_COLORS = [
@@ -47,7 +50,7 @@ export const wm = {
   open, close, focus, deactivate, toggleMax, snapTo, setColor, colorPopover, minimize, unminimize,
   /** Set by the Dock: the screen rect a minimized window flies into. */
   minimizeTarget: null,
-  openNode, openPayload, deliver, persist, layout,
+  openNode, openPayload, openURL: url => openURLish(url), deliver, persist, layout,
   get: id => wins.get(id),
   list: () => [...wins.values()],
   visible: () => [...wins.values()].filter(w => !w.minimized),
@@ -206,7 +209,7 @@ function makeCtx(win) {
     isActive: () => activeId === win.id,
     open: (appId, params, o = {}) => open(appId, params, o),
     openNode: (node, o = {}) => openNode(node, o),
-    openURL: url => open('browser', { url }),
+    openURL: url => (isInternalLink(url) ? openLink(url) : open('browser', { url })),
     /** Show a file in Files: its folder, with the file selected. */
     reveal: nodeId => { const n = vfs.get(nodeId); return n ? open('files', { id: n.parent || 'root', select: n.id }) : null; },
     sheet: o => sheets.openSheet(win, o),
@@ -446,6 +449,7 @@ function startResize(e, win, dir) {
   const up = () => {
     window.removeEventListener('pointermove', move, true);
     window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', up, true);
     document.body.classList.remove('wm-dragging');
     document.body.style.cursor = '';
     persist();
@@ -453,6 +457,7 @@ function startResize(e, win, dir) {
   };
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -519,7 +524,10 @@ function openNode(node, o = {}) {
     if (node.open?.app && apps[node.open.app]) return open(node.open.app, { ...(node.open.params || {}), ...(o.params || {}) });
     if (node.kind === 'app' && apps[node.local]) return open(node.local, node.local === 'files' ? { id: 'root' } : {});
   }
-  if (node.kind === 'link') return open('browser', { url: node.url });
+  // documents that are handled by the shell rather than shown in a window of their own
+  if (node.kind === 'windowset' && node.type === 'file') return restoreWindowSet(node);
+  if (node.kind === 'notice' && node.type === 'file' && !o.params) return openNotice(node);
+  if (node.kind === 'link') return openURLish(node.url);
   const appId = appForNode(node);
   return open(appId, { id: node.id, ...(o.params || {}) });
 }
@@ -528,10 +536,19 @@ function openPayload(p) {
   if (!p) return null;
   if (p.type === 'file' && p.ids?.length > 1) return p.ids.map(id => openNode(vfs.get(id))).filter(Boolean).pop() || null;
   if (p.type === 'file') return openNode(vfs.get(p.id));
-  if (p.type === 'link') return open('browser', { url: p.url });
+  if (p.type === 'link') return openURLish(p.url);
   if (p.type === 'text') return open('editor', { text: p.text });
   if (p.type === 'app') return apps[p.id] ? open(p.id, p.id === 'files' ? { id: 'root' } : {}) : null;
   return null;
+}
+
+/** A URL: internal links (atelier:, vfs:) open their object; anything else opens in the Browser. */
+let linkDepth = 0;
+function openURLish(url) {
+  if (!isInternalLink(url)) return open('browser', { url });
+  if (linkDepth > 3) return null; // a link to a link to a link…
+  linkDepth++;
+  try { return openLink(url); } finally { linkDepth--; }
 }
 
 /** Deliver a dragged object to a window: the app takes it, or it opens next to it. */

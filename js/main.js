@@ -13,12 +13,18 @@ import { isPopoverOpen } from './core/popover.js';
 import { load, save } from './core/storage.js';
 import { WELCOME_PDF } from './apps/viewer.js';
 import { mountApplications } from './core/appmount.js';
+import { desktop } from './core/desktop.js';
+import { quickLook } from './core/quicklook.js';
+import './core/notify.js'; import './core/windowsets.js'; // Home/Notifications, Home/Window Sets
+import './core/commands.js'; import './core/focus.js'; import './core/touch.js'; import './core/a11y.js'; // Star generic commands, Focus Mode, touch gestures, keyboard access
 import './core/pwa.js'; // service worker (offline + installable); off on localhost unless ?sw=1
 
 applySettings();
 await vfs.init(); // IndexedDB: one read, usually a few milliseconds
 mountApplications();
 wm.init(document.getElementById('workspace'));
+['desktop', 'windowsets', 'notifications'].forEach(id => vfs.ensureFolder(id)); // profiles from before these existed
+desktop.init();
 panel.init(document.getElementById('panel'));
 dock.init(document.getElementById('dock'));
 launcher.init(document.getElementById('launcher'));
@@ -70,4 +76,23 @@ document.addEventListener('keydown', e => {
       return;
     }
   }
+});
+
+// Quick Look: Space with files selected in the focused window (its `selectedNodes()`) or on the
+// desktop. Listens on `window` (after the apps' own handlers), so players and editors that use
+// Space (and call preventDefault) keep it; text fields and buttons keep it too.
+window.addEventListener('keydown', e => {
+  if (e.key !== ' ' || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || quickLook.isOpen()) return;
+  if (launcher.isOpen() || overview.isOpen() || isPopoverOpen()) return;
+  const t = e.target;
+  if (isEditable(t) || t.closest?.('button, a, [role="button"]:not(.desk-item), select, .sheet, #panel, #dock, iframe, video, audio')) return;
+  const win = wm.active();
+  let ids = [];
+  if (win) {
+    if (win.el.classList.contains('has-sheet')) return;
+    try { ids = win.inst.selectedNodes?.() || []; } catch (err) { console.error(err); }
+  } else ids = desktop.selected();
+  if (!ids.length) return;
+  e.preventDefault();
+  quickLook.open(ids);
 });
