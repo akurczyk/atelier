@@ -4,13 +4,68 @@
 // and the table of contents are driven from the inspector through the URL hash
 // (#page=N&zoom=Z / view=FitH). Chrome's viewer ignores hash changes on a loaded document,
 // so a navigation loads a fresh iframe underneath and swaps it in once it has drawn.
-import { h, formatBytes, formatDate } from '../core/util.js';
+import { h, formatBytes, formatDate, toast, escapeHtml, modDown } from '../core/util.js';
 import { vfs, TAG_COLORS, KIND_LABEL } from '../core/vfs.js';
+import { load, save } from '../core/storage.js';
 import { bus } from '../core/bus.js';
 import { dnd } from '../core/dnd.js';
 import { fileToPayload } from '../core/payload.js';
 
 const DEFAULT = { brightness: 100, contrast: 100, saturate: 100, hue: 0, rotate: 0, flip: false };
+
+// ---------------------------------------------------------------------------
+// Markup: annotations drawn in an SVG overlay above the picture or the PDF page. They are kept
+// beside the file in node.meta.annotations — { shapes: [...] } for a picture, { pages: { 3: [...] } }
+// for a PDF — so they reappear, can be hidden or cleared, and (pictures) flattened into a PNG.
+// Coordinates are fractions of the frame (0…1), line widths fractions of its width.
+const TOOLS = [
+  { id: 'pen', icon: 'pencil', label: 'Pen' },
+  { id: 'hl', icon: 'highlighter', label: 'Highlighter' },
+  { id: 'rect', icon: 'square', label: 'Rectangle' },
+  { id: 'arrow', icon: 'arrow-right', label: 'Arrow' },
+  { id: 'text', icon: 'type', label: 'Text' },
+  { id: 'sig', icon: 'pen-tool', label: 'Signature' },
+];
+const INK = ['#e03131', '#f59f00', '#2f9e44', '#1c7ed6', '#7048e8', '#111111', '#ffffff'];
+const HL = ['#ffe066', '#8ce99a', '#74c0fc', '#faa2c1'];
+const f2 = v => Math.round(v * 10) / 10;
+/** SVG markup of shapes in a W×H box. */
+function shapesSVG(shapes, W, H) {
+  const P = ([x, y]) => `${f2(x * W)},${f2(y * H)}`;
+  return (shapes || []).map((s, i) => {
+    const sw = Math.max(1, (s.w || 0.004) * W);
+    const tag = `data-i="${i}"`;
+    if (s.t === 'pen' || s.t === 'hl') {
+      const d = s.pts.length === 1 ? `M${P(s.pts[0])}l0.1,0` : 'M' + s.pts.map(P).join('L');
+      return `<path ${tag} d="${d}" fill="none" stroke="${s.c}" stroke-width="${f2(sw)}" stroke-linecap="round" stroke-linejoin="round"${s.t === 'hl' ? ' stroke-opacity=".38" style="mix-blend-mode:multiply"' : ''}/>`;
+    }
+    if (s.t === 'rect') {
+      const x = Math.min(s.x, s.x2) * W, y = Math.min(s.y, s.y2) * H, w = Math.abs(s.x2 - s.x) * W, hh = Math.abs(s.y2 - s.y) * H;
+      return `<rect ${tag} x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(hh)}" rx="${f2(sw)}" fill="none" stroke="${s.c}" stroke-width="${f2(sw)}"/>`;
+    }
+    if (s.t === 'arrow') {
+      const x1 = s.x * W, y1 = s.y * H, x2 = s.x2 * W, y2 = s.y2 * H;
+      const a = Math.atan2(y2 - y1, x2 - x1), L = Math.max(10, sw * 4.2);
+      const p1 = [x2 - L * Math.cos(a - 0.45), y2 - L * Math.sin(a - 0.45)], p2 = [x2 - L * Math.cos(a + 0.45), y2 - L * Math.sin(a + 0.45)];
+      return `<g ${tag} stroke="${s.c}" stroke-width="${f2(sw)}" stroke-linecap="round" stroke-linejoin="round" fill="${s.c}"><line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2 - Math.cos(a) * L * 0.6)}" y2="${f2(y2 - Math.sin(a) * L * 0.6)}"/><path d="M${f2(x2)},${f2(y2)}L${f2(p1[0])},${f2(p1[1])}L${f2(p2[0])},${f2(p2[1])}Z"/></g>`;
+    }
+    if (s.t === 'text') {
+      const fs = Math.max(8, (s.s || 0.035) * H);
+      return `<text ${tag} x="${f2(s.x * W)}" y="${f2(s.y * H)}" fill="${s.c}" font-size="${f2(fs)}" font-family="-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif" font-weight="600" dominant-baseline="middle">${escapeHtml(s.text)}</text>`;
+    }
+    if (s.t === 'sig') {
+      const bx = s.x * W, by = s.y * H, bw = s.sw * W, bh = s.sh * W; // the box keeps its aspect: both from W
+      const d = (s.paths || []).map(pts => 'M' + pts.map(([x, y]) => `${f2(bx + x * bw)},${f2(by + y * bh)}`).join('L')).join('');
+      return `<path ${tag} d="${d}" fill="none" stroke="${s.c}" stroke-width="${f2(Math.max(1.2, bw * 0.012))}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    return '';
+  }).join('');
+}
+// "Annotated" is a property: is:annotated finds marked-up pictures and PDFs.
+const hasAnn = n => { const a = n.meta?.annotations; return !!(a && ((a.shapes && a.shapes.length) || (a.pages && Object.values(a.pages).some(x => x?.length)))); };
+vfs.registerExtractor('image', n => (hasAnn(n) ? { annotated: true } : {}));
+vfs.registerExtractor('pdf', n => (hasAnn(n) ? { annotated: true } : {}));
+vfs.describeProp('annotated', { label: 'Annotated', type: 'bool' });
 const ZOOMS = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300];
 
 // ---------------------------------------------------------------------------
@@ -113,7 +168,12 @@ class Viewer {
     this.zoom = 1;
     // pictures
     this.img = h('img', { class: 'viewer-img', alt: '', draggable: false });
-    this.stage = h('div', { class: 'viewer-stage' }, this.img);
+    this.markup = false; this.tool = 'pen'; this.ink = INK[0]; this.hlInk = HL[0]; this.size = 3; this.showAnn = true;
+    this.overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.overlay.setAttribute('class', 'markup-layer');
+    this.overlay.addEventListener('pointerdown', e => this.markDown(e));
+    this.frame2 = h('div', { class: 'viewer-frame' }, this.img);
+    this.stage = h('div', { class: 'viewer-stage' }, this.frame2);
     // documents: iframes stack inside; a shield takes the first click of an inactive window
     this.page = Math.max(1, params.page || 1);
     this.view = params.view || 'FitH';           // 'FitH' | 'Fit' | a zoom percentage
@@ -121,6 +181,7 @@ class Viewer {
     this.doc = h('div', { class: 'pdf-stage', hidden: true }, this.shield);
     // previous / next, the position counter and zoom live in the inspector
     el.append(this.stage, this.doc);
+    new ResizeObserver(() => this.drawMarkup()).observe(this.doc);
     el.tabIndex = 0;
     el.addEventListener('keydown', e => this.onKey(e));
     // after a click on the title bar or the shield, keys come to us, not to the PDF viewer
@@ -128,12 +189,15 @@ class Viewer {
       if (this.isPdf && (!el.contains(e.target) || e.target === this.shield)) setTimeout(() => { if (ctx.isActive()) el.focus({ preventScroll: true }); });
     });
     this.stage.addEventListener('dblclick', () => this.setZoom(this.zoom === 1 ? 2 : 1));
-    dnd.draggable(this.img, () => (this.node ? fileToPayload(this.node) : null));
+    dnd.draggable(this.img, () => (this.node && !this.markup ? fileToPayload(this.node) : null));
     new ResizeObserver(() => this.fit()).observe(this.stage);
     this.off = bus.on('vfs', ev => { if (!this.node) this.id = null; if (!ev.id || ev.id === this.id || ev.type !== 'update') this.show(false); });
     this.show();
   }
   unmount() { this.off?.(); this.stopShow(); }
+  // shared hooks
+  document() { return this.node ? this.id : null; }
+  selectedNodes() { return []; }
   focus() { this.body.focus({ preventScroll: true }); }
   serialize() { return this.isPdf ? { id: this.id, page: this.page, view: this.view } : { id: this.id }; }
   get node() { return vfs.get(this.id); }
@@ -142,6 +206,8 @@ class Viewer {
 
   onKey(e) {
     if (e.target !== this.body) return;
+    if (this.markup && e.key === 'Escape') { e.preventDefault(); this.setMarkup(false); return; }
+    if (this.markup && modDown(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undoMark(); return; }
     if (this.isPdf) {
       const go = { ArrowLeft: -1, ArrowUp: -1, PageUp: -1, ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1 }[e.key];
       if (go) { e.preventDefault(); this.goPage(this.page + go); }
@@ -175,7 +241,210 @@ class Viewer {
       }
       this.apply();
     }
+    this.drawMarkup();
     if (emit) this.ctx.emit('selectionchange', { id: n.id });
+  }
+
+  // ---- markup ----------------------------------------------------------------
+  /** The shapes of what is on screen: the picture, or the current PDF page. */
+  get shapes() {
+    const a = this.node?.meta?.annotations;
+    if (!a) return [];
+    return (this.isPdf ? a.pages?.[this.page] : a.shapes) || [];
+  }
+  setShapes(list, undoable = null) {
+    const n = this.node;
+    if (!n) return;
+    const before = n.meta?.annotations || null;
+    const a = { ...(before || {}) };
+    if (this.isPdf) { a.pages = { ...(a.pages || {}) }; if (list.length) a.pages[this.page] = list; else delete a.pages[this.page]; }
+    else a.shapes = list;
+    const empty = !(a.shapes?.length) && !(a.pages && Object.keys(a.pages).length);
+    const meta = { ...(n.meta || {}) };
+    if (empty) delete meta.annotations; else meta.annotations = a;
+    vfs.update(n.id, { meta });
+    if (undoable) toast(undoable, { undo: () => { const m = { ...(vfs.get(n.id)?.meta || {}) }; if (before) m.annotations = before; else delete m.annotations; vfs.update(n.id, { meta: m }); } });
+    this.drawMarkup();
+    this.ctx.refresh();
+  }
+  /** Where the overlay lives: over the picture's frame, or over the whole PDF stage. */
+  markHost() { return this.isPdf ? this.doc : this.frame2; }
+  drawMarkup() {
+    const n = this.node;
+    const host = n ? this.markHost() : null;
+    if (!host) { this.overlay.remove(); return; }
+    if (this.overlay.parentNode !== host) host.append(this.overlay);
+    const W = host.clientWidth || 1, H = host.clientHeight || 1;
+    this.overlay.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    this.overlay.classList.toggle('on', this.markup);
+    this.overlay.classList.toggle('hidden', !this.showAnn && !this.markup);
+    this.overlay.dataset.tool = this.tool;
+    this.overlay.innerHTML = shapesSVG(this.shapes, W, H) + '<g class="cur"></g>';
+  }
+  setMarkup(on) {
+    this.markup = on;
+    if (on) { this.stopShow(); if (this.zoom !== 1 && !this.isPdf) this.setZoom(1); }
+    this.body.classList.toggle('marking', on);
+    this.drawMarkup();
+    this.ctx.refresh();
+  }
+  setTool(t) {
+    this.tool = t;
+    if (!this.markup) this.setMarkup(true); else { this.drawMarkup(); this.ctx.refresh(); }
+    if (t === 'sig' && !load('signature', null)) this.signatureSheet();
+  }
+  get inkColor() { return this.tool === 'hl' ? this.hlInk : this.ink; }
+  /** Pointer down on the overlay: draw a stroke, a box, an arrow; place text or the signature. */
+  markDown(e) {
+    if (!this.markup || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    this.body.focus({ preventScroll: true });
+    const box = this.overlay.getBoundingClientRect();
+    const pt = ev => [Math.max(0, Math.min(1, (ev.clientX - box.left) / box.width)), Math.max(0, Math.min(1, (ev.clientY - box.top) / box.height))];
+    const [x, y] = pt(e);
+    const W = box.width, c = this.inkColor;
+    if (this.tool === 'text') { this.placeText(x, y); return; }
+    if (this.tool === 'sig') { this.placeSignature(x, y); return; }
+    const w = (this.tool === 'hl' ? this.size * 5 : this.size) / W;
+    const s = this.tool === 'pen' || this.tool === 'hl' ? { t: this.tool, c, w, pts: [[x, y]] } : { t: this.tool, c, w, x, y, x2: x, y2: y };
+    const cur = this.overlay.querySelector('g.cur');
+    const draw = () => { cur.innerHTML = shapesSVG([s], box.width, box.height); };
+    const move = ev => {
+      const p = pt(ev);
+      if (s.pts) { const l = s.pts[s.pts.length - 1]; if (Math.hypot((p[0] - l[0]) * W, (p[1] - l[1]) * box.height) > 1.5) s.pts.push(p.map(v => Math.round(v * 1e4) / 1e4)); }
+      else if (ev.shiftKey && s.t === 'rect') { const d = Math.max(Math.abs(p[0] - x) * W, Math.abs(p[1] - y) * box.height); s.x2 = x + Math.sign(p[0] - x) * d / W; s.y2 = y + Math.sign(p[1] - y) * d / box.height; }
+      else { s.x2 = p[0]; s.y2 = p[1]; }
+      draw();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      const tiny = s.pts ? false : Math.hypot((s.x2 - s.x) * W, (s.y2 - s.y) * box.height) < 4;
+      if (tiny) { cur.innerHTML = ''; return; }
+      this.setShapes([...this.shapes, s]);
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    draw();
+  }
+  async placeText(x, y) {
+    const text = await this.ctx.prompt({ title: 'Add Text', message: 'The text is placed where you clicked.', placeholder: 'Text', ok: 'Add' });
+    if (!text?.trim()) return;
+    this.setShapes([...this.shapes, { t: 'text', c: this.ink, x, y, s: 0.012 * (this.size + 2), text: text.trim() }]);
+  }
+  placeSignature(x, y) {
+    const sig = load('signature', null);
+    if (!sig) { this.signatureSheet(); return; }
+    const sw = 0.26, sh = sw * sig.ratio;
+    this.setShapes([...this.shapes, { t: 'sig', c: this.ink === '#ffffff' ? '#111111' : this.ink, x: Math.max(0, x - sw / 2), y: Math.max(0, y - sh * 0.6), sw, sh, paths: sig.paths }]);
+  }
+  /** Draw your signature once; it is kept (in this browser) and placed with the Signature tool. */
+  async signatureSheet() {
+    const Wd = 400, Hd = 150;
+    const paths = [];
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${Wd} ${Hd}`);
+    svg.setAttribute('class', 'sig-pad');
+    const redraw = () => { svg.innerHTML = '<line x1="24" x2="376" y1="118" y2="118" class="sig-line"/>' + paths.map(p => `<path d="M${p.map(q => q.join(',')).join('L')}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`).join(''); };
+    svg.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const r = svg.getBoundingClientRect();
+      const pt = ev => [f2((ev.clientX - r.left) / r.width * Wd), f2((ev.clientY - r.top) / r.height * Hd)];
+      const p = [pt(e)];
+      paths.push(p);
+      const mv = ev => { p.push(pt(ev)); redraw(); };
+      const up = () => { window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); };
+      window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true);
+      redraw();
+    });
+    redraw();
+    const clear = h('button', { class: 'btn', type: 'button' }, 'Clear');
+    clear.addEventListener('click', () => { paths.length = 0; redraw(); });
+    const content = h('div', { class: 'sig-sheet' }, svg, h('div', { class: 'sig-row' }, h('span', null, 'Sign above the line with the mouse or trackpad.'), clear));
+    const ok = await this.ctx.sheet({ title: 'Your Signature', message: 'Draw it once; the Signature tool places it wherever you click.', content, width: 460,
+      buttons: [{ label: 'Cancel', cancel: true, value: false }, { label: 'Save Signature', primary: true, value: true }] });
+    if (!ok || !paths.length) return;
+    // normalise to its bounding box
+    const all = paths.flat();
+    const minX = Math.min(...all.map(p => p[0])), maxX = Math.max(...all.map(p => p[0])), minY = Math.min(...all.map(p => p[1])), maxY = Math.max(...all.map(p => p[1]));
+    const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+    save('signature', { ratio: bh / bw, paths: paths.map(p => p.map(([x, y]) => [Math.round((x - minX) / bw * 1000) / 1000, Math.round((y - minY) / bh * 1000) / 1000])) });
+    this.tool = 'sig';
+    if (!this.markup) this.setMarkup(true); else this.ctx.refresh();
+    toast('Signature saved — click where it should go');
+  }
+  undoMark() { const l = this.shapes; if (l.length) this.setShapes(l.slice(0, -1)); }
+  clearMarks() { const l = this.shapes; if (l.length) this.setShapes([], this.isPdf ? `Cleared the markup on page ${this.page}` : 'Cleared the markup'); }
+  deleteMark(i) { const l = this.shapes.slice(); l.splice(i, 1); this.setShapes(l, 'Deleted the annotation'); }
+  toggleAnn() { this.showAnn = !this.showAnn; this.drawMarkup(); this.ctx.refresh(); }
+  /** Pictures: flatten the picture (with its adjustments) and its markup into a new PNG beside it. */
+  async exportMarked() {
+    const n = this.node;
+    if (!n || this.isPdf) return;
+    const { w, h: hh } = vfs.imageSize(n);
+    const src = vfs.imageURL(n) || await vfs.blobURL?.(n.id);
+    const loadImg = url => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    try {
+      const img = await loadImg(src);
+      const W = Math.round(w || img.naturalWidth || 1200), H = Math.round(hh || img.naturalHeight || 900);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d');
+      const a = this.adj;
+      g.filter = `brightness(${a.brightness}%) contrast(${a.contrast}%) saturate(${a.saturate}%) hue-rotate(${a.hue}deg)`;
+      g.drawImage(img, 0, 0, W, H);
+      g.filter = 'none';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${shapesSVG(this.shapes, W, H)}</svg>`;
+      const over = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+      g.drawImage(over, 0, 0, W, H);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      const base = n.name.replace(/\.[^.]+$/, '');
+      const c = vfs.create(n.parent, `${base} (marked up).png`, { blob, meta: { width: W, height: H } });
+      toast(`Saved “${c.name}”`, { undo: () => vfs.remove(c.id) });
+    } catch (err) { console.warn('[preview] export failed', err); toast('Could not export this picture'); }
+  }
+  markupSection() {
+    const n = this.node, count = this.shapes.length, sig = load('signature', null);
+    const total = this.isPdf ? Object.values(n.meta?.annotations?.pages || {}).reduce((s, l) => s + l.length, 0) : count;
+    return { title: 'Markup', fields: [
+      { type: 'toggle', id: 'mk', label: 'Markup mode', value: this.markup, onChange: v => this.setMarkup(v) },
+      this.markup ? { type: 'segmented', id: 'tool', value: this.tool, iconsOnly: true, options: TOOLS.map(t => ({ value: t.id, icon: t.icon, title: t.label })), onChange: v => this.setTool(v) } : null,
+      this.markup ? { type: 'color', id: 'ink', label: this.tool === 'hl' ? 'Highlight' : 'Color', value: this.inkColor, swatches: this.tool === 'hl' ? HL : INK, onChange: c => { if (this.tool === 'hl') this.hlInk = c; else this.ink = c; this.ctx.refresh(); } } : null,
+      this.markup && !['sig'].includes(this.tool) ? { type: 'slider', id: 'size', label: this.tool === 'text' ? 'Text size' : 'Line width', min: 1, max: 12, value: this.size, unit: '', onInput: v => { this.size = v; } } : null,
+      this.markup && this.tool === 'sig' ? { type: 'buttons', id: 'sigb', grow: true, buttons: [{ label: sig ? 'Draw New Signature…' : 'Draw Signature…', icon: 'pen-tool', action: () => this.signatureSheet() }] } : null,
+      { type: 'buttons', id: 'mkacts', grow: true, buttons: [
+        { label: 'Undo', icon: 'rotate-ccw', title: 'Remove the last annotation (Mod+Z while marking up)', disabled: !count, action: () => this.undoMark() },
+        { icon: this.showAnn ? 'eye' : 'minus', title: this.showAnn ? 'Hide Markup' : 'Show Markup', active: !this.showAnn, disabled: !total, action: () => this.toggleAnn() },
+        { icon: 'trash', title: this.isPdf ? 'Clear This Page' : 'Clear Markup', danger: true, disabled: !count, action: () => this.clearMarks() },
+      ] },
+      !this.isPdf && count ? { type: 'buttons', id: 'mkexp', grow: true, buttons: [{ label: 'Export Marked-Up Copy', icon: 'download', title: 'A new PNG with the markup drawn in, next to this picture', action: () => this.exportMarked() }] } : null,
+      { type: 'note', id: 'mknote', text: this.markup
+        ? (this.tool === 'text' ? 'Click where the text goes.' : this.tool === 'sig' ? 'Click where your signature goes.' : 'Drag on the ' + (this.isPdf ? 'page' : 'picture') + ' to draw. Esc ends Markup mode.')
+        : total ? `${total} annotation${total === 1 ? '' : 's'}${this.isPdf ? ` (${count} on this page)` : ''}, kept with the file. Find marked-up files with is:annotated.`
+        : 'Draw, highlight, box, point, type or sign on the ' + (this.isPdf ? 'page' : 'picture') + '. The markup is kept with the file, not in it.' },
+    ].filter(Boolean) };
+  }
+  getContextMenu(e) {
+    const n = this.node;
+    if (!n) return null;
+    const shapeEl = e.target.closest?.('[data-i]');
+    const items = [
+      shapeEl && this.markup ? { label: 'Delete Annotation', icon: 'trash', action: () => this.deleteMark(+shapeEl.dataset.i) } : null,
+      shapeEl && this.markup ? '-' : null,
+      { label: 'Markup', icon: 'pencil', checked: this.markup, shortcut: 'Alt+A', action: () => this.setMarkup(!this.markup) },
+      this.shapes.length || this.markup ? { label: this.showAnn ? 'Hide Markup' : 'Show Markup', icon: 'eye', action: () => this.toggleAnn() } : null,
+      '-',
+    ];
+    if (this.isPdf) items.push(
+      { label: 'Previous Page', icon: 'chevron-left', disabled: this.page <= 1, action: () => this.goPage(this.page - 1) },
+      { label: 'Next Page', icon: 'chevron-right', disabled: !!this.pages && this.page >= this.pages, action: () => this.goPage(this.page + 1) },
+      '-', { label: 'Open in Browser Tab', icon: 'external', action: () => this.openInTab() });
+    else items.push(
+      { label: 'Rotate Left', icon: 'rotate-ccw', action: () => this.rotate(-90) },
+      { label: 'Rotate Right', icon: 'rotate-cw', action: () => this.rotate(90) },
+      this.shapes.length ? { label: 'Export Marked-Up Copy', icon: 'download', action: () => this.exportMarked() } : null,
+      '-', { label: 'Open in Draw', icon: 'pen-tool', action: () => this.ctx.open('draw', { id: n.id }) });
+    items.push({ label: 'Mail as Attachment', icon: 'mail', action: () => this.mailIt() }, { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(n.id) });
+    return items.filter(Boolean);
   }
 
   // ---- PDF ---------------------------------------------------------------
@@ -218,6 +487,7 @@ class Viewer {
     if (p === this.page && this.frame) return;
     this.page = p;
     this.loadDoc();
+    this.drawMarkup();
     this.ctx.refresh();
     this.ctx.persist();
   }
@@ -273,7 +543,8 @@ class Viewer {
     const sw = this.stage.clientWidth - 48, sh = this.stage.clientHeight - 48;
     const rotated = a.rotate % 180 !== 0;
     const s = Math.min(sw / (rotated ? hh : w), sh / (rotated ? w : hh)) * this.zoom;
-    Object.assign(this.img.style, { width: w * s + 'px', height: hh * s + 'px', transform: `rotate(${a.rotate}deg) scaleX(${a.flip ? -1 : 1})` });
+    Object.assign(this.frame2.style, { width: w * s + 'px', height: hh * s + 'px', transform: `rotate(${a.rotate}deg) scaleX(${a.flip ? -1 : 1})` });
+    this.drawMarkup();
   }
   setAdj(patch, commit = true) {
     const n = this.node;
@@ -302,9 +573,20 @@ class Viewer {
       '-',
       { label: 'Show in Files', icon: 'folder', disabled: !has, action: () => this.ctx.reveal(this.id) },
     ] };
+    const edit = { title: 'Edit', items: [
+      { label: 'Undo Last Annotation', icon: 'rotate-ccw', shortcut: this.markup ? 'Mod+Z' : null, disabled: !this.shapes.length, action: () => this.undoMark() },
+      '-',
+      { label: 'Markup', icon: 'pencil', checked: this.markup, shortcut: 'Alt+A', disabled: !has, action: () => this.setMarkup(!this.markup) },
+      ...TOOLS.map(t => ({ label: t.label, icon: t.icon, checked: this.markup && this.tool === t.id, disabled: !has, action: () => this.setTool(t.id) })),
+      '-',
+      { label: this.showAnn ? 'Hide Markup' : 'Show Markup', icon: 'eye', disabled: !has, action: () => this.toggleAnn() },
+      { label: this.isPdf ? 'Clear Markup on This Page' : 'Clear Markup', icon: 'trash', disabled: !this.shapes.length, action: () => this.clearMarks() },
+      this.isPdf ? null : { label: 'Export Marked-Up Copy', icon: 'download', disabled: !this.shapes.length, action: () => this.exportMarked() },
+      { label: 'Draw Signature…', icon: 'pen-tool', action: () => this.signatureSheet() },
+    ].filter(Boolean) };
     if (this.isPdf) {
       const max = this.pages;
-      return [file,
+      return [file, edit,
         { title: 'View', items: [
           { label: 'Fit Width', checked: this.view === 'FitH', action: () => this.setView('FitH') },
           { label: 'Whole Page', checked: this.view === 'Fit', action: () => this.setView('Fit') },
@@ -324,7 +606,7 @@ class Viewer {
         ] },
       ];
     }
-    return [file,
+    return [file, edit,
       { title: 'View', items: [
         { label: this.playing ? 'Stop Slideshow' : 'Start Slideshow', shortcut: 'Alt+P', action: () => this.toggleShow() },
         '-',
@@ -373,7 +655,8 @@ class Viewer {
         outline.length ? { type: 'list', id: 'toc', label: 'Contents', className: 'pv-toc', maxRows: 10,
           items: outline.map((o, i) => ({ id: 'toc' + i, label: o.title, labelStyle: o.level ? { paddingLeft: '14px', color: 'var(--fg-2)' } : { fontWeight: 600 }, badge: o.page, active: i === cur, action: () => { this.tocSel = i; this.goPage(o.page); this.ctx.refresh(); } })) } : null,
       ] },
-      // 2 · open: what you do with the document
+      // 2 · open: mark it up, and what you do with the document
+      this.markupSection(),
       { title: 'Share', fields: [
         { type: 'text', id: 'drag', label: 'Drag the document', value: n.name, icon: 'file-text', grip: () => fileToPayload(n), gripTitle: 'Drag onto a window, into Files or into a mail', onChange: v => vfs.rename(n.id, v) },
         { type: 'buttons', id: 'acts', grow: true, className: 'pv-acts', buttons: [
@@ -406,6 +689,8 @@ class Viewer {
         ] },
         { type: 'note', id: 'pos', text: `${pos} of ${sib.length} in ${vfs.get(n.parent)?.name || 'folder'} · ${Math.round(this.zoom * 100)}%` },
       ] },
+      // 2 · open: mark it up
+      this.markupSection(),
       // 3 · collapsed: editing and details
       { title: 'Rotate', collapsed: true, fields: [
         { type: 'buttons', id: 'rot', grow: true, buttons: [

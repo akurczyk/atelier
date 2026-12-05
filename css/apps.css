@@ -20,7 +20,7 @@
 .ftags i { width: 7px; height: 7px; border-radius: 50%; display: block; }
 .files-content.list { padding: 0; }
 .files-content.list .files-grid { display: flex; flex-direction: column; min-height: 100%; }
-.frow { display: grid; grid-template-columns: minmax(180px, 2.2fr) 1fr .8fr 1.4fr; gap: 12px; align-items: center; padding: 0 16px; height: 34px; font-size: var(--fs-sm); color: var(--fg-2); user-select: none; touch-action: none; }
+.frow { display: grid; grid-template-columns: var(--fcols, minmax(180px, 2.2fr) 1fr .8fr 1.4fr); gap: 12px; align-items: center; padding: 0 16px; height: 34px; font-size: var(--fs-sm); color: var(--fg-2); user-select: none; touch-action: none; }
 .frow > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .frow:nth-child(even):not(.fhead) { background: color-mix(in srgb, var(--hover) 60%, transparent); }
 .frow.fitem:hover { background: var(--hover); }
@@ -61,6 +61,46 @@
 /* Add Property sheet */
 .f-addprop { display: flex; flex-direction: column; gap: 8px; }
 .f-addprop-note { margin: 2px 0 0; font-size: var(--fs-xs); color: var(--fg-3); line-height: 1.4; }
+/* Column view (Miller columns): Home → … → this folder, then a preview of the selected file */
+.files-content.columns { padding: 0; overflow-x: auto; overflow-y: hidden; }
+.fcols { display: flex; height: 100%; min-width: 100%; }
+.fcol { flex: 0 0 220px; overflow-y: auto; overflow-x: hidden; padding: 6px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; }
+.fcol.last { flex-grow: 0; }
+.fcol-item { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px; border-radius: 6px; font-size: var(--fs-sm); color: var(--fg); user-select: none; touch-action: none; flex: none; }
+.fcol-item:hover { background: var(--hover); }
+.fcol-item .fname { flex: 1; min-width: 0; padding: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcol-item .fmini { width: 20px; height: 20px; }
+.fcol-chev { color: var(--fg-3); display: grid; flex: none; }
+.fcol-item.on { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.fcol-item.sel { background: var(--accent); color: var(--accent-fg); }
+.fcol-item.sel .fmini, .fcol-item.sel .fcol-chev { color: inherit; }
+.fcol-item.drop-hover { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.fcol-empty { padding: 16px 8px; color: var(--fg-3); font-size: var(--fs-xs); text-align: center; }
+.fcol-preview { flex: 0 0 260px; align-items: center; padding: 22px 18px; gap: 4px; border-right: 0; text-align: center; animation: fpv-in var(--dur) var(--ease-out); }
+@keyframes fpv-in { from { opacity: 0; transform: translateX(-6px); } }
+.fpv-media { width: 100%; max-width: 320px; display: grid; place-items: center; margin-bottom: 12px; }
+.fpv-media img { max-width: 100%; max-height: 260px; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgb(0 0 0 / .14); }
+.fpv-text { width: 100%; max-height: 260px; overflow: hidden; text-align: left; white-space: pre-wrap; font-size: 11px; line-height: 1.45; color: var(--fg-2); background: var(--bg-window); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; box-shadow: 0 6px 18px rgb(0 0 0 / .08); -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent); }
+.fpv-icon { color: var(--fg-3); padding: 18px 0; }
+.fpv-name { font-weight: 600; font-size: var(--fs-sm); word-break: break-word; }
+.fpv-meta { font-size: var(--fs-xs); color: var(--fg-3); }
+@media (prefers-reduced-motion: reduce) { .fcol-preview { animation: none; } }
+/* Trash */
+.fthumb-ic.trash { color: var(--fg-2); }
+/* Rename N Items sheet */
+.f-brn { display: flex; flex-direction: column; gap: 8px; }
+.f-brn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.f-brn-num { grid-template-columns: 1fr 80px; }
+.f-brn:not(.numbering) .f-brn-num { opacity: .45; pointer-events: none; }
+.f-brn.numbering .f-brn-find { opacity: .45; pointer-events: none; }
+.f-brn-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--fg-2); }
+.f-brn-label { font-size: var(--fs-xs); font-weight: 600; color: var(--fg-3); margin-top: 4px; }
+.f-brn-preview { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-xs); max-height: 160px; overflow: auto; }
+.f-brn-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; color: var(--fg-3); }
+.f-brn-row span, .f-brn-row b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f-brn-row b { font-weight: 500; }
+.f-brn-row.changed b { color: var(--fg); font-weight: 600; }
+.f-brn-more { color: var(--fg-3); font-style: italic; }
 
 /* ---------- Text editor ------------------------------------------------- */
 .app-editor { background: var(--bg-sunken); }
@@ -95,6 +135,58 @@
 .editor-page.plain { font-family: var(--font-mono); font-size: 14px; }
 .editor-page.plain p { margin: 0; }
 .editor-page ::selection { background: var(--accent-soft); }
+/* The sheet: page + running header/footer + the comments margin (all part of the paper) */
+.editor-sheet { position: relative; width: max-content; margin: 0 auto; }
+.editor-scroll.plain .editor-sheet { width: auto; min-height: 100%; }
+.editor-hf { position: absolute; left: 72px; right: 72px; font-size: 11px; color: #8e8e93; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.editor-header { top: 26px; }
+.editor-footer { bottom: 30px; }
+.editor-scroll:not(.plain) { container-type: inline-size; }
+/* with comments the paper grows a margin column; in a narrow window the text column gives way */
+.editor-page.has-comments { width: max(min(calc(var(--page-w) + 210px), calc(100cqw - 56px)), calc(282px + 72px + 320px)); padding-right: 282px; }
+.editor-page.has-comments + .editor-hf, .editor-page.has-comments ~ .editor-footer { right: 282px; }
+.editor-margin { position: absolute; top: 0; right: 18px; width: 190px; pointer-events: none; }
+.editor-page:not(.has-comments) ~ .editor-margin { display: none; }
+.editor-page.has-comments { background: linear-gradient(to left, #f6f6f8 228px, #e8e8ec 228px 229px, #fff 229px); }
+.ed-note { position: absolute; left: 0; right: 0; pointer-events: auto; cursor: pointer; background: #fff; border: 1px solid #e3e3e8; border-left: 3px solid #f5b400; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; line-height: 1.35; color: #3a3a3c; box-shadow: 0 1px 3px rgb(0 0 0 / .06); transition: top var(--dur) var(--ease-out), box-shadow var(--dur); }
+.ed-note:hover, .ed-note.on { box-shadow: 0 2px 10px rgb(0 0 0 / .12); }
+.ed-note.on { border-left-color: var(--accent); }
+.ed-note.resolved { opacity: .55; border-left-color: #a1a1aa; }
+.ed-note-head { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; font-size: 10.5px; }
+.ed-note-head b { font-weight: 600; color: #1c1c1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ed-note-head time { margin-left: auto; color: #8e8e93; white-space: nowrap; }
+.ed-note-av { width: 16px; height: 16px; border-radius: 50%; background: #f5b400; color: #fff; font-size: 8px; font-weight: 700; display: grid; place-items: center; flex: none; }
+.ed-note-text { white-space: pre-wrap; word-break: break-word; }
+.editor-page span.doc-comment { background: rgb(245 180 0 / .22); border-bottom: 2px solid rgb(245 180 0 / .7); border-radius: 2px; }
+.editor-page span.doc-comment[data-resolved] { background: none; border-bottom: 0; }
+.editor-page.show-resolved span.doc-comment[data-resolved] { border-bottom: 1px dashed #a1a1aa; }
+/* Tables and page breaks */
+.editor-page table { border-collapse: collapse; width: 100%; margin: 12px 0 16px; font-size: .94em; }
+.editor-page td, .editor-page th { border: 1px solid #d4d4da; padding: 5px 8px; vertical-align: top; min-width: 40px; }
+.editor-page th { background: #f4f4f6; font-weight: 600; text-align: left; }
+.editor-page td > p:last-child, .editor-page th > p:last-child { margin: 0; }
+.editor-page hr.page-break { border: 0; border-top: 1px dashed #b8b8c0; margin: 28px -72px; overflow: visible; height: 0; position: relative; }
+.editor-page hr.page-break::after { content: 'Page Break'; position: absolute; left: 50%; top: -8px; transform: translateX(-50%); background: #fff; padding: 0 8px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #a1a1aa; }
+.editor-page.has-comments hr.page-break { margin-right: -282px; }
+/* Insert Table sheet */
+.ed-table-form { display: flex; align-items: end; gap: 10px; }
+.ed-table-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--fg-3); flex: 1; }
+.ed-times { padding-bottom: 7px; color: var(--fg-3); }
+@media (prefers-reduced-motion: reduce) { .ed-note { transition: none; } }
+/* Export as PDF: only the page is printed (the shell is hidden while printing) */
+#print-root { display: none; }
+@media print {
+  html.printing-doc body > *:not(#print-root) { display: none !important; }
+  html.printing-doc, html.printing-doc body { background: #fff !important; overflow: visible !important; height: auto !important; }
+  html.printing-doc #print-root { display: block; }
+  #print-root .editor-page { width: auto !important; min-height: 0; padding: 0 !important; margin: 0; box-shadow: none; border-radius: 0; background: #fff !important; color: #000; }
+  #print-root .editor-page.plain { white-space: pre-wrap; color: #000; }
+  #print-root span.doc-comment { background: none; border: 0; }
+  #print-root hr.page-break { break-after: page; border: 0; margin: 0; }
+  #print-root hr.page-break::after { display: none; }
+  #print-root table, #print-root tr, #print-root img { break-inside: avoid; }
+  #print-root h1, #print-root h2, #print-root h3 { break-after: avoid; }
+}
 
 /* ---------- Browser ----------------------------------------------------- */
 .browser-progress { height: 2px; flex: none; background: transparent; position: relative; overflow: hidden; margin-top: -1px; }

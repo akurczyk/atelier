@@ -32,6 +32,7 @@ export function nodeThumb(n, size = 56) {
   }
   if (vfs.isSmart(n)) return h('span', { class: 'fthumb-ic dir smart' }, glyph('smart', size, 1.3));
   if (n.mountRoot) return h('span', { class: 'fthumb-ic dir drawer' }, glyph('drawer', size, 1.3));
+  if (n.id === TRASH) return h('span', { class: 'fthumb-ic dir trash' + (n.children?.length ? ' full' : '') }, icon('trash', size, 1.3));
   if (n.type === 'dir') return h('span', { class: 'fthumb-ic dir' }, icon(n.icon || 'folder', size, 1.3));
   return h('span', { class: 'fthumb-ic' }, icon(n.icon || KIND_ICON[n.kind] || 'file', size, 1.3));
 }
@@ -41,6 +42,7 @@ function miniIcon(n) {
   if (n.kind === 'image' || n.thumb) { const src = vfs.imageURL(n); if (src) return h('img', { src, alt: '' }); }
   if (vfs.isSmart(n)) return glyph('smart', 17);
   if (n.mountRoot) return glyph('drawer', 17);
+  if (n.id === TRASH) return icon('trash', 16);
   return icon(n.icon || (n.type === 'dir' ? 'folder' : KIND_ICON[n.kind]) || 'file', 16);
 }
 
@@ -230,6 +232,8 @@ const COLUMNS = {
   video: [['Channel', p => p.channel || p.artist], ['Duration', p => formatProp('duration', p.duration)], ['Year', p => p.year]],
 };
 const DEFAULT_COLS = [['Kind', p => p.kindLabel], ['Size', (p, n) => sizeLabel(n)], ['Modified', p => formatDate(p.modified)]];
+// More columns the list view can show (List Columns in the inspector).
+const EXTRA_COLS = [['Created', p => formatDate(p.created)], ['Where', (p, n) => vfs.pathOf(n.parent)], ['Tags', p => formatProp('tags', p.tags)]];
 function columnsFor(list) {
   const files = list.filter(n => n.type === 'file');
   if (files.length < 2) return DEFAULT_COLS;
@@ -264,6 +268,13 @@ const EXAMPLES = [
 // stationery file is an ordinary document; {{date}} in it becomes today's date in the copy.
 const STATIONERY = 'stationery';
 const SMART_HOME = 'smart';
+// Home/Trash: deleting from Files moves things here (undoable); the original place is kept in
+// node.meta (trashedFrom, trashedName, trashedAt) so Put Back can return them.
+const TRASH = 'trash';
+vfs.registerFolder({ id: TRASH, name: 'Trash' });
+// Compress: offered once the Archive Utility registers the zip kind (its js/apps/lib/zip.js packs).
+const canZip = () => !!vfs.kindInfo('zip');
+const inTrash = n => !!n && n.id !== TRASH && vfs.isAncestor(TRASH, n.id);
 vfs.registerFolder({
   id: STATIONERY, name: 'Stationery',
   fill: (dir, add) => stationery.forEach(([name, content]) => add(dir, name, { content })),
@@ -287,6 +298,7 @@ class Files {
     this.folder = vfs.get(params.id)?.type === 'dir' ? params.id : 'root';
     this.view = params.view || 'icons';
     this.sort = params.sort || 'name';
+    this.colPick = Array.isArray(params.cols) ? params.cols : null; // list columns chosen by the user (null: automatic)
     this.sel = new Set();
     this.anchor = null;
     this.q = params.q || '';
@@ -312,9 +324,14 @@ class Files {
     this.emitSel();
     if (pick) requestAnimationFrame(() => this.content.querySelector(`.fitem[data-id="${CSS.escape(pick.id)}"]`)?.scrollIntoView({ block: 'nearest' }));
   }
-  unmount() { this.off?.(); this.offV?.(); }
+  unmount() { this.off?.(); this.offV?.(); this.colRO?.disconnect(); }
   focus() { this.content.focus({ preventScroll: true }); }
-  serialize() { return { id: this.folder, view: this.view, sort: this.sort }; }
+  serialize() { return { id: this.folder, view: this.view, sort: this.sort, ...(this.colPick ? { cols: this.colPick } : {}) }; }
+  // shared hooks (Quick Look, generic commands, window sets)
+  document() { const f = this.folderNode; return f && f.id !== 'root' ? f.id : null; }
+  selectedNodes() { return [...this.sel].filter(id => vfs.get(id)); }
+  /** How the folder is drawn now: a search in column view shows a list. */
+  get mode() { return this.view === 'columns' && this.q.trim() ? 'list' : this.view; }
 
   get folderNode() { return vfs.get(this.folder); }
   /** Can new things be made / dropped in the current folder? (not in smart folders or read-only mounts) */
@@ -325,26 +342,132 @@ class Files {
     const f = this.folderNode;
     this.ctx.setTitle(f.id === 'root' ? 'Home' : f.name);
     const list = this.cur = this.listing();
-    this.content.className = 'files-content ' + this.view + (f.virtual ? ' is-mount' : '') + (vfs.isSmart(f) ? ' is-smart' : '');
+    const mode = this.mode;
+    this.content.className = 'files-content ' + mode + (f.virtual ? ' is-mount' : '') + (vfs.isSmart(f) ? ' is-smart' : '') + (f.id === TRASH ? ' is-trash' : '');
+    if (mode === 'columns') { this.renderColumns(list); return; }
     const grid = h('div', { class: 'files-grid' });
-    this.cols = this.view === 'list' ? columnsFor(list) : null;
-    if (this.view === 'list') grid.append(h('div', { class: 'frow fhead' }, h('span', null, 'Name'), ...this.cols.map(([l]) => h('span', null, l))));
+    this.cols = mode === 'list' ? this.activeCols(list) : null;
+    if (this.colPick && this.cols) grid.style.setProperty('--fcols', `minmax(180px, 2.2fr) repeat(${this.cols.length}, minmax(0, 1fr))`);
+    if (mode === 'list') grid.append(h('div', { class: 'frow fhead' }, h('span', null, 'Name'), ...this.cols.map(([l]) => h('span', null, l))));
     for (const n of list) grid.append(this.item(n));
     if (!list.length) grid.append(this.q
       ? h('div', { class: 'files-empty' }, icon('search', 40, 1.2), `Nothing matches “${this.q}”`, h('small', null, this.scope === 'all' ? 'Searched everywhere: names, contents and properties' : 'Searched names, contents and properties in this folder and below'))
       : vfs.isSmart(f)
         ? h('div', { class: 'files-empty' }, glyph('smart', 40, 1.2), 'Nothing matches this smart folder', h('small', null, f.meta.query))
+        : f.id === TRASH ? h('div', { class: 'files-empty' }, icon('trash', 40, 1.2), 'The Trash is empty', h('small', null, 'Deleted files wait here until you empty the Trash'))
         : h('div', { class: 'files-empty' }, icon('folder', 40, 1.2), 'This folder is empty', h('small', null, this.canCreate ? 'Drop files here, or use File → New' : '')));
     this.content.replaceChildren(grid);
     this.syncSel(false);
   }
 
+  // ------------------------------------------------------------------ column view
+  /** Miller columns: Home → … → this folder, each column highlighting the next; a selected
+   *  file adds a preview column. Clicking a folder in the last column opens it as a new column. */
+  renderColumns(list) {
+    const chain = [];
+    for (let n = this.folderNode; n; n = vfs.get(n.parent)) chain.unshift(n);
+    const wrap = h('div', { class: 'fcols' });
+    chain.forEach((dir, i) => {
+      const last = i === chain.length - 1;
+      const col = h('div', { class: 'fcol' + (last ? ' last' : ''), dataset: { id: dir.id } });
+      if (last) {
+        list.forEach(n => col.append(this.item(n)));
+        if (!list.length) col.append(h('div', { class: 'fcol-empty' }, vfs.isSmart(dir) ? 'No matches' : dir.id === TRASH ? 'The Trash is empty' : 'Empty folder'));
+      } else {
+        const next = chain[i + 1].id;
+        vfs.sorted(dir.id, this.sort).forEach(n => col.append(this.colItem(n, dir, n.id === next)));
+      }
+      wrap.append(col);
+    });
+    this.content.replaceChildren(wrap);
+    this.syncSel(false);
+    requestAnimationFrame(() => {
+      wrap.querySelectorAll('.fcol').forEach(c => {
+        const it = c.querySelector('.fcol-item.on, .fcol-item.sel');
+        if (it && (it.offsetTop < c.scrollTop || it.offsetTop + it.offsetHeight > c.scrollTop + c.clientHeight)) c.scrollTop = it.offsetTop - c.clientHeight / 3;
+      });
+      this.layoutColumns();
+    });
+    if (!this.colRO) { this.colRO = new ResizeObserver(() => this.layoutColumns()); this.colRO.observe(this.content); }
+  }
+  /** Show whole columns only, ending with the deepest one; a preview column takes the rest. */
+  layoutColumns() {
+    const wrap = this.content.querySelector('.fcols');
+    if (!wrap) return;
+    const cols = [...wrap.querySelectorAll('.fcol:not(.fcol-preview)')];
+    const pv = wrap.querySelector('.fcol-preview');
+    const W = this.content.clientWidth, cw = cols[0]?.offsetWidth || 220;
+    const fit = Math.max(1, Math.min(cols.length, Math.floor((W - (pv ? 260 : 0)) / cw)));
+    const first = cols[cols.length - fit];
+    if (pv) pv.style.flexBasis = Math.max(260, W - fit * cw) + 'px';
+    this.content.scrollLeft = first ? first.offsetLeft : 0;
+  }
+  /** An entry of an enclosing column: click opens it (a folder) or selects it (a file). */
+  colItem(n, dir, on) {
+    const el = h('div', { class: 'fcol-item' + (on ? ' on' : ''), dataset: { id: n.id } },
+      h('span', { class: 'fmini' }, miniIcon(n)), h('span', { class: 'fname' }, n.name), tagDots(n),
+      n.type === 'dir' ? h('span', { class: 'fcol-chev' }, icon('chevron-right', 12)) : null);
+    el.addEventListener('click', e => {
+      if (e.altKey && n.type === 'dir') { this.openNode(n, true); return; }
+      if (n.type === 'dir') { this.navigate(n.id); return; }
+      this.navigate(dir.id);
+      this.sel = new Set([n.id]); this.anchor = n.id; this.syncSel();
+    });
+    el.addEventListener('dblclick', e => { if (n.type !== 'dir') this.openNode(n, e.altKey); });
+    dnd.draggable(el, () => fileToPayload(n));
+    if (n.type === 'dir') dnd.register(el, { accepts: p => vfs.accepts(n.id, p), onDrop: p => this.dropInto(n.id, p) });
+    return el;
+  }
+  /** The preview column for one selected file (replaced as the selection changes). */
+  updatePreviewColumn() {
+    const wrap = this.content.querySelector('.fcols');
+    if (!wrap) return;
+    const one = this.sel.size === 1 ? vfs.get([...this.sel][0]) : null;
+    const old = wrap.querySelector('.fcol-preview');
+    if (one && old?.dataset.id === one.id) return;
+    old?.remove();
+    if (!one || one.type === 'dir') return;
+    const pv = previewFor(one), p = vfs.props(one);
+    const media = pv.src ? h('img', { src: pv.src, alt: '' })
+      : pv.text != null ? h('div', { class: 'fpv-text' }, pv.text || 'Empty document')
+      : h('div', { class: 'fpv-icon' }, nodeThumb(one, 72));
+    wrap.append(h('div', { class: 'fcol fcol-preview', dataset: { id: one.id } },
+      h('div', { class: 'fpv-media' }, media),
+      h('div', { class: 'fpv-name' }, one.name),
+      h('div', { class: 'fpv-meta' }, `${p.kindLabel} · ${sizeLabel(one)}`),
+      h('div', { class: 'fpv-meta' }, 'Modified ' + formatDate(one.modified)),
+      pv.caption && pv.text == null && pv.caption !== p.kindLabel ? h('div', { class: 'fpv-meta' }, pv.caption) : null));
+    this.layoutColumns();
+  }
+
+  // ------------------------------------------------------------------ list columns
+  /** Columns the list view can show for this listing: the automatic ones first. */
+  availableCols(list) {
+    const out = [], seen = new Set();
+    for (const c of [...columnsFor(list), ...DEFAULT_COLS, ...EXTRA_COLS]) if (c[0] && !seen.has(c[0])) { seen.add(c[0]); out.push(c); }
+    return out;
+  }
+  activeCols(list) {
+    if (!this.colPick) return columnsFor(list);
+    const pick = this.availableCols(list).filter(([l]) => this.colPick.includes(l));
+    return pick.length ? pick : columnsFor(list);
+  }
+  toggleCol(label, on) {
+    const cur = this.activeCols(this.cur).map(([l]) => l).filter(Boolean);
+    const next = on ? [...cur, label] : cur.filter(l => l !== label);
+    const order = this.availableCols(this.cur).map(([l]) => l);
+    this.colPick = next.length ? order.filter(l => next.includes(l)) : null;
+    this.render(); this.emitSel(); this.ctx.persist();
+  }
+
   /** The folder's items, or — while searching — matches in it (and below), or everywhere. */
   listing() {
     const q = this.q.trim();
-    if (!q) return vfs.sorted(this.folder, this.sort);
+    // searches and smart folders don't find what is in the Trash (unless you look inside it)
+    const keep = vfs.isAncestor(TRASH, this.folder) ? () => true : n => n.id === TRASH || !vfs.isAncestor(TRASH, n.id);
+    if (!q) return vfs.isSmart(this.folderNode) ? vfs.sorted(this.folder, this.sort).filter(keep) : vfs.sorted(this.folder, this.sort);
     const root = this.scope === 'all' ? 'root' : this.folder;
-    return sortNodes(vfs.query(q, { root, limit: 2000 }), this.sort);
+    return sortNodes(vfs.query(q, { root, limit: 2000 }).filter(keep), this.sort);
   }
   setQuery(v) { this.q = v; this.render(); this.emitSel(); }
   setScope(v) { this.scope = v; this.render(); this.emitSel(); }
@@ -352,7 +475,10 @@ class Files {
   item(n) {
     const name = h('span', { class: 'fname' }, n.name);
     let el;
-    if (this.view === 'list') {
+    if (this.mode === 'columns') {
+      el = h('div', { class: 'fcol-item fitem', dataset: { id: n.id } }, h('span', { class: 'fmini' }, miniIcon(n)), name, tagDots(n),
+        n.type === 'dir' ? h('span', { class: 'fcol-chev' }, icon('chevron-right', 12)) : null);
+    } else if (this.mode === 'list') {
       const p = vfs.props(n);
       el = h('div', { class: 'frow fitem', dataset: { id: n.id } },
         h('span', { class: 'fcell-name' }, h('span', { class: 'fmini' }, miniIcon(n)), name, tagDots(n)),
@@ -370,7 +496,10 @@ class Files {
         const ids = this.cur.map(x => x.id);
         const [a, b] = [ids.indexOf(this.anchor), ids.indexOf(n.id)].sort((x, y) => x - y);
         this.sel = new Set(ids.slice(a, b + 1));
-      } else { this.sel = new Set([n.id]); this.anchor = n.id; }
+      } else {
+        this.sel = new Set([n.id]); this.anchor = n.id;
+        if (this.mode === 'columns' && n.type === 'dir' && !e.altKey) { this.navigate(n.id); return; } // the next column
+      }
       this.syncSel();
     });
     el.addEventListener('dblclick', e => this.openNode(n, e.altKey));
@@ -387,6 +516,7 @@ class Files {
 
   syncSel(emit = true) {
     this.content.querySelectorAll('.fitem').forEach(el => el.classList.toggle('sel', this.sel.has(el.dataset.id)));
+    if (this.mode === 'columns') this.updatePreviewColumn();
     if (emit) this.emitSel();
   }
   emitSel() { this.ctx.emit('selectionchange', { ids: [...this.sel], folder: this.folder }); }
@@ -412,8 +542,28 @@ class Files {
 
   onKey(e) {
     if (e.key === 'Enter') { e.preventDefault(); this.selected().forEach(n => this.openNode(n, e.altKey)); return; }
-    if (e.key === 'F2') { e.preventDefault(); this.rename(); return; }
+    if (e.key === 'F2') { e.preventDefault(); this.sel.size > 1 ? this.batchRename() : this.rename(); return; }
     if (e.key === 'Delete' || (e.key === 'Backspace' && modDown(e))) { e.preventDefault(); this.deleteSel(); return; }
+    if (this.mode === 'columns' && !modDown(e)) {
+      // Left: back to the enclosing column (this folder selected); Right: into the selected folder
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const f = this.folderNode;
+        if (!f || f.id === 'root' || !vfs.get(f.parent)) return;
+        this.navigate(f.parent);
+        this.sel = new Set([f.id]); this.anchor = f.id; this.syncSel();
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        const [n] = this.selected();
+        if (this.sel.size !== 1 || n?.type !== 'dir') return;
+        this.navigate(n.id);
+        const first = this.cur[0];
+        if (first) { this.sel = new Set([first.id]); this.anchor = first.id; this.syncSel(); }
+        return;
+      }
+    }
     const arrows = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 };
     if (e.key in arrows && !modDown(e)) {
       e.preventDefault();
@@ -505,16 +655,127 @@ class Files {
     label.addEventListener('pointerdown', e => e.stopPropagation());
     label.addEventListener('blur', () => finish(true), { once: true });
   }
+  /** Delete the selection: real files go to the Trash at once (Undo puts them back); what is
+   *  already in the Trash, or lives in a writable file drawer, is deleted for good after a sheet. */
   async deleteSel() {
-    const list = this.selected().filter(n => vfs.isWritable(n));
+    const list = this.selected().filter(n => vfs.isWritable(n) && n.id !== TRASH);
     if (!list.length) return;
-    const fromSmart = vfs.isSmart(this.folderNode) || this.q;
+    const forGood = list.filter(n => n.virtual || inTrash(n));
+    const toTrash = list.filter(n => !forGood.includes(n));
+    if (forGood.length) {
+      const fromSmart = vfs.isSmart(this.folderNode) || this.q;
+      const ok = await this.ctx.confirm({
+        title: forGood.length === 1 ? `Delete “${forGood[0].name}” for good?` : `Delete ${forGood.length} items for good?`,
+        message: (fromSmart && forGood.some(n => !vfs.isSmart(n)) ? 'This deletes the file itself, not just the search result. ' : '') + 'This can’t be undone.',
+        ok: 'Delete', danger: true,
+      });
+      if (!ok) return;
+      forGood.forEach(n => vfs.remove(n.id));
+    }
+    if (toTrash.length) this.moveToTrash(toTrash);
+    this.sel.clear(); this.emitSel();
+  }
+  /** Move real nodes into Home/Trash, remembering where they were; a toast offers Undo. */
+  moveToTrash(list) {
+    if (!vfs.ensureFolder(TRASH)) return;
+    const now = Date.now(), moved = [];
+    for (const n of list) {
+      if (n.virtual || n.id === TRASH || inTrash(n) || vfs.isAncestor(n.id, TRASH)) continue;
+      const before = n.meta;
+      n.meta = { ...(n.meta || {}), trashedFrom: n.parent, trashedName: n.name, trashedAt: now };
+      if (vfs.move(n.id, TRASH)) moved.push(n.id); else n.meta = before;
+    }
+    if (!moved.length) return;
+    const first = vfs.get(moved[0]);
+    toast(moved.length === 1 ? `Moved “${first.meta.trashedName}” to the Trash` : `Moved ${moved.length} items to the Trash`, { undo: () => this.putBack(moved, true) });
+  }
+  /** Return trashed nodes to where they were deleted from (Home if that folder is gone). */
+  putBack(ids, quiet = false) {
+    const back = [];
+    for (const id of ids) {
+      const n = vfs.get(id);
+      if (!inTrash(n)) continue;
+      const { trashedFrom, trashedName, trashedAt, ...rest } = n.meta || {};
+      const dest = trashedFrom && vfs.get(trashedFrom)?.type === 'dir' && !vfs.isSmart(trashedFrom) && !vfs.isVirtual(trashedFrom) && !vfs.isAncestor(TRASH, trashedFrom) ? trashedFrom : 'root';
+      n.meta = rest;
+      if (!vfs.move(id, dest)) { n.meta = { ...rest, trashedFrom, trashedName, trashedAt }; continue; }
+      if (trashedName && trashedName !== n.name) vfs.rename(id, trashedName);
+      back.push(id);
+    }
+    if (!quiet && back.length) toast(back.length === 1 ? `Put back “${vfs.get(back[0]).name}” in ${vfs.pathOf(vfs.get(back[0]).parent)}` : `Put back ${back.length} items`);
+    return back;
+  }
+  async emptyTrash() {
+    const items = vfs.children(TRASH);
+    if (!items.length) return;
     const ok = await this.ctx.confirm({
-      title: list.length === 1 ? `Delete “${list[0].name}”?` : `Delete ${list.length} items?`,
-      message: (fromSmart && list.some(n => !vfs.isSmart(n)) ? 'This deletes the file itself, not just the search result. ' : '') + 'This removes the item from the virtual file system. This can’t be undone.',
-      ok: 'Delete', danger: true,
+      title: 'Empty the Trash?',
+      message: `${countLabel(items.length)} will be deleted for good. This can’t be undone.`,
+      ok: 'Empty Trash', danger: true,
     });
-    if (ok) { list.forEach(n => vfs.remove(n.id)); this.sel.clear(); this.emitSel(); }
+    if (!ok) return;
+    items.forEach(n => vfs.remove(n.id));
+    this.sel.clear(); this.emitSel();
+  }
+  /** Rename several items at once: find & replace, add text before/after, or number them. */
+  async batchRename(list = this.selected()) {
+    list = list.filter(n => vfs.isWritable(n) && !n.virtual);
+    if (list.length < 2) { this.rename(); return; }
+    const order = this.cur.map(x => x.id);
+    list.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    const split = n => { const dot = n.type === 'dir' ? -1 : n.name.lastIndexOf('.'); return dot > 0 ? [n.name.slice(0, dot), n.name.slice(dot)] : [n.name, '']; };
+    const field = (ph, v = '') => h('input', { class: 'field field-full', type: 'text', placeholder: ph, value: v, spellcheck: false, 'aria-label': ph });
+    const common = (() => { const bases = list.map(n => split(n)[0]); let p = bases[0]; for (const b of bases) while (!b.startsWith(p)) p = p.slice(0, -1); return p.replace(/[\s_\-\d]+$/, '') || 'Item'; })();
+    const find = field('Find'), repl = field('Replace with'), pre = field('Add before'), suf = field('Add after');
+    const numOn = h('input', { type: 'checkbox', 'aria-label': 'Number the items' });
+    const base = field('Name', common), start = h('input', { class: 'field', type: 'number', value: '1', min: '0', 'aria-label': 'Start at' });
+    const preview = h('div', { class: 'f-brn-preview' });
+    const names = () => {
+      const st = Math.max(0, parseInt(start.value, 10) || 0), digits = String(st + list.length - 1).length;
+      return list.map((n, i) => {
+        let [b, ext] = split(n);
+        if (numOn.checked) b = (base.value.trim() || 'Item') + ' ' + String(st + i).padStart(digits, '0');
+        else if (find.value) b = b.split(find.value).join(repl.value);
+        return (pre.value + b + suf.value).replace(/\//g, '-').trim() + ext;
+      });
+    };
+    const draw = () => {
+      const nn = names();
+      numOn.closest('.f-brn')?.classList.toggle('numbering', numOn.checked);
+      preview.replaceChildren(...list.slice(0, 6).map((n, i) => h('div', { class: 'f-brn-row' + (nn[i] !== n.name ? ' changed' : '') }, h('span', null, n.name), h('i', null, '→'), h('b', null, nn[i]))),
+        ...(list.length > 6 ? [h('div', { class: 'f-brn-more' }, `and ${list.length - 6} more`)] : []));
+    };
+    const content = h('div', { class: 'f-brn' },
+      h('div', { class: 'f-brn-pair f-brn-find' }, find, repl),
+      h('div', { class: 'f-brn-pair' }, pre, suf),
+      h('label', { class: 'f-brn-check' }, numOn, 'Replace names with a numbered name'),
+      h('div', { class: 'f-brn-pair f-brn-num' }, base, start),
+      h('div', { class: 'f-brn-label' }, 'Preview'), preview,
+      h('p', { class: 'f-addprop-note' }, 'Extensions stay as they are. Find is case-sensitive.'));
+    content.addEventListener('input', draw);
+    draw();
+    const ok = await this.ctx.sheet({ title: `Rename ${list.length} Items`, content, width: 460,
+      buttons: [{ label: 'Cancel', cancel: true, value: false }, { label: 'Rename', primary: true, value: true }] });
+    if (!ok) return;
+    const nn = names(), before = [];
+    list.forEach((n, i) => { if (nn[i] && nn[i] !== n.name) { before.push([n.id, n.name]); vfs.rename(n.id, nn[i]); } });
+    if (before.length) toast(`Renamed ${before.length} item${before.length === 1 ? '' : 's'}`, { undo: () => before.forEach(([id, name]) => vfs.rename(id, name)) });
+  }
+  /** Compress the selection into a .zip next to it (via the Archive Utility's zip library). */
+  async compress(list = this.selected()) {
+    list = list.filter(n => !n.virtual);
+    if (!list.length) return;
+    let zip;
+    try { zip = await import('./lib/zip.js'); } catch { toast('Compressing needs the Archive Utility'); return; }
+    const dest = list[0].parent;
+    const name = (list.length === 1 ? list[0].name.replace(/\.[^.]+$/, '') : 'Archive') + '.zip';
+    try {
+      const make = zip.zipNodes || zip.createZip || zip.zip;
+      const blob = await make(list.map(n => n.id), { vfs });
+      const z = vfs.create(dest, name, { blob });
+      if (dest === this.folder) { this.sel = new Set([z.id]); this.anchor = z.id; this.syncSel(); }
+      toast(`Compressed ${list.length === 1 ? '“' + list[0].name + '”' : list.length + ' items'}`, { undo: () => vfs.remove(z.id) });
+    } catch (err) { console.warn('[files] compress failed', err); toast('Could not compress these items'); }
   }
   /** A copy of the selected file next to it ("Name 2.doc"), selected; Undo removes it. */
   duplicate() {
@@ -567,7 +828,11 @@ class Files {
   /** Drag on empty space: a selection rectangle (Mod/Shift add to the selection). A click on
    *  empty space without modifiers clears the selection. */
   rubberBand(e) {
-    if (e.button !== 0 || e.target.closest('.fitem, .fhead')) return;
+    if (e.button !== 0 || e.target.closest('.fitem, .fhead, .fcol-item, .fcol-preview')) return;
+    if (this.mode === 'columns') {
+      const col = e.target.closest('.fcol');
+      if (col && !col.classList.contains('last')) { this.navigate(col.dataset.id); return; } // empty space of an enclosing column
+    }
     const add = modDown(e) || e.shiftKey;
     const base = add ? new Set(this.sel) : new Set();
     const box = this.content.getBoundingClientRect();
@@ -613,7 +878,9 @@ class Files {
     const OPEN_WITH = { image: ['viewer', 'draw', 'photos'], doc: ['editor'], text: ['editor', 'notes'], pdf: ['viewer', 'reader'],
       contact: ['contacts', 'editor'], event: ['calendar', 'editor'], mail: ['mail', 'editor'], chat: ['messages', 'editor'], link: ['browser', 'editor'] };
     const def = n.kind === 'link' ? 'browser' : appForNode(n);
-    return (OPEN_WITH[n.kind] || ['editor']).filter(id => apps[id] && id !== def);
+    const registered = vfs.kindInfo(n.kind)?.app; // apps that registered the kind (vfs.registerKind)
+    const ids = [...new Set([registered, ...(OPEN_WITH[n.kind] || []), ...(n.blob ? [] : ['editor'])].filter(Boolean))];
+    return ids.filter(id => apps[id] && id !== def);
   }
   toggleTag(list, tag) {
     const all = list.every(n => n.tags?.includes(tag));
@@ -646,16 +913,28 @@ class Files {
       const list = this.selected();
       const writable = list.every(n => vfs.isWritable(n));
       const real = list.filter(n => !n.virtual);
+      const trashed = list.every(n => inTrash(n));
+      if (trashed) {
+        return [
+          list.length > 1 ? { header: `${list.length} Items` } : null,
+          { label: 'Put Back', icon: 'rotate-ccw', action: () => this.putBack(list.map(n => n.id)) },
+          list.length === 1 ? { label: 'Show Properties', icon: 'info', action: () => this.showProperties() } : null,
+          '-',
+          { label: 'Delete…', icon: 'trash', danger: true, action: () => this.deleteSel() },
+        ].filter(Boolean);
+      }
       if (list.length > 1) {
         return [
           { header: `${list.length} Items` },
           { label: 'Open All', icon: 'external', action: () => list.forEach(n => this.openNode(n)) },
+          writable && real.length === list.length ? { label: `Rename ${list.length} Items…`, icon: 'pencil', action: () => this.batchRename() } : null,
           real.length ? '-' : null,
           ...(real.length ? this.tagItems(real) : []),
           '-',
+          canZip() && real.length ? { label: `Compress ${real.length} Items`, icon: 'archive', action: () => this.compress(real) } : null,
           { label: 'Duplicate', icon: 'copy', disabled: !real.some(n => n.type === 'file'), action: () => { const made = real.filter(n => n.type === 'file').map(n => vfs.copy(n.id)).filter(Boolean); toast(`Duplicated ${made.length} items`, { undo: () => made.forEach(c => vfs.remove(c.id)) }); } },
           writable ? '-' : null,
-          writable ? { label: 'Delete…', icon: 'trash', danger: true, action: () => this.deleteSel() } : null,
+          writable ? { label: real.length === list.length ? 'Move to Trash' : 'Delete…', icon: 'trash', danger: true, action: () => this.deleteSel() } : null,
         ].filter(Boolean);
       }
       const n = list[0];
@@ -667,17 +946,27 @@ class Files {
         '-',
         writable ? { label: 'Rename…', icon: 'pencil', action: () => this.rename() } : null,
         n.type === 'file' && !n.virtual ? { label: 'Duplicate', icon: 'copy', action: () => this.duplicate() } : null,
+        canZip() && !n.virtual ? { label: 'Compress', icon: 'archive', action: () => this.compress([n]) } : null,
         { label: 'Show Properties', icon: 'info', action: () => this.showProperties() },
         (this.q || vfs.isSmart(this.folderNode)) ? { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(n.id) } : null,
         ...(n.virtual ? [] : ['-', ...this.tagItems([n])]),
         '-',
         { label: 'Copy Link', icon: 'link', action: () => this.copyLink(n) },
-        writable ? '-' : null,
-        writable ? { label: 'Delete…', icon: 'trash', danger: true, action: () => this.deleteSel() } : null,
+        writable && n.id !== TRASH ? '-' : null,
+        writable && n.id !== TRASH ? { label: n.virtual ? 'Delete…' : 'Move to Trash', icon: 'trash', danger: true, action: () => this.deleteSel() } : null,
+        n.id === TRASH ? '-' : null,
+        n.id === TRASH ? { label: 'Empty Trash…', icon: 'trash', danger: true, disabled: !vfs.children(TRASH).length, action: () => this.emptyTrash() } : null,
       ].filter(Boolean);
     }
     // empty space: the folder itself
     const f = this.folderNode;
+    if (f.id === TRASH) return [
+      { label: 'Empty Trash…', icon: 'trash', danger: true, disabled: !vfs.children(TRASH).length, action: () => this.emptyTrash() },
+      '-',
+      { label: 'Icons', icon: 'grid', checked: this.view === 'icons', action: () => this.setView('icons') },
+      { label: 'List', icon: 'rows', checked: this.view === 'list', action: () => this.setView('list') },
+      { label: 'Columns', icon: 'columns', checked: this.view === 'columns', action: () => this.setView('columns') },
+    ];
     return [
       this.canCreate ? { label: 'New Folder…', icon: 'folder-plus', action: () => this.newFolder() } : null,
       this.canCreate ? { label: 'New Document', icon: 'file-plus', action: () => this.newDoc() } : null,
@@ -686,6 +975,7 @@ class Files {
       this.canCreate || this.q.trim() ? '-' : null,
       { label: 'Icons', icon: 'grid', checked: this.view === 'icons', action: () => this.setView('icons') },
       { label: 'List', icon: 'rows', checked: this.view === 'list', action: () => this.setView('list') },
+      { label: 'Columns', icon: 'columns', checked: this.view === 'columns', action: () => this.setView('columns') },
       { header: 'Sort by' },
       ...[['name', 'Name'], ['kind', 'Kind'], ['modified', 'Date Modified'], ['size', 'Size']].map(([k, l]) => ({ label: l, checked: this.sort === k, action: () => this.setSort(k) })),
       f.id !== 'root' ? '-' : null,
@@ -698,6 +988,7 @@ class Files {
     const go = id => () => this.navigate(id);
     const sel = this.selected();
     const writable = sel.length > 0 && sel.every(x => vfs.isWritable(x));
+    const trashView = vfs.isAncestor(TRASH, this.folder);
     return [
       { title: 'File', items: [
         { label: 'New Document', icon: 'file-plus', shortcut: 'Alt+N', action: () => this.newDoc() },
@@ -711,12 +1002,16 @@ class Files {
         { label: 'Open', icon: 'external', shortcut: 'Mod+O', disabled: !n, action: () => this.selected().forEach(x => this.openNode(x)) },
         { label: 'Open in New Window', icon: 'plus', disabled: !n, action: () => this.selected().forEach(x => this.openNode(x, true)) },
         '-',
-        { label: 'Rename…', icon: 'pencil', shortcut: 'F2', disabled: n !== 1 || !writable, action: () => this.rename() },
+        { label: n > 1 ? `Rename ${n} Items…` : 'Rename…', icon: 'pencil', shortcut: 'F2', disabled: !n || !writable || (n > 1 && sel.some(x => x.virtual)), action: () => (n > 1 ? this.batchRename() : this.rename()) },
         { label: 'Duplicate', icon: 'copy', disabled: n !== 1 || sel[0]?.type !== 'file' || sel[0]?.virtual, action: () => this.duplicate() },
         { label: 'Show in Files', icon: 'folder', disabled: n !== 1 || !this.q && !vfs.isSmart(this.folderNode), action: () => this.ctx.reveal(sel[0].id) },
         '-',
-        { label: 'Delete…', icon: 'trash', danger: true, shortcut: 'Mod+Backspace', disabled: !n || !writable, action: () => this.deleteSel() },
-      ] },
+        trashView
+          ? { label: 'Put Back', icon: 'rotate-ccw', disabled: !n || !sel.every(inTrash), action: () => this.putBack(sel.map(x => x.id)) }
+          : null,
+        { label: trashView || sel.some(x => x.virtual) ? 'Delete…' : 'Move to Trash', icon: 'trash', danger: true, shortcut: 'Mod+Backspace', disabled: !n || !writable || sel.some(x => x.id === TRASH), action: () => this.deleteSel() },
+        { label: 'Empty Trash…', icon: 'trash', disabled: !vfs.children(TRASH).length, action: () => this.emptyTrash() },
+      ].filter(Boolean) },
       { title: 'Edit', items: [
         { label: 'Select All', shortcut: 'Mod+A', action: () => { this.sel = new Set(this.cur.map(x => x.id)); this.syncSel(); } },
         { label: 'Select None', action: () => { this.sel.clear(); this.syncSel(); } },
@@ -727,6 +1022,7 @@ class Files {
       { title: 'View', items: [
         { label: 'Icons', icon: 'grid', checked: this.view === 'icons', shortcut: 'Alt+1', action: () => this.setView('icons') },
         { label: 'List', icon: 'rows', checked: this.view === 'list', shortcut: 'Alt+2', action: () => this.setView('list') },
+        { label: 'Columns', icon: 'columns', checked: this.view === 'columns', shortcut: 'Alt+3', action: () => this.setView('columns') },
         '-', { header: 'Sort by' },
         ...[['name', 'Name'], ['kind', 'Kind'], ['modified', 'Date Modified'], ['size', 'Size']].map(([k, l]) => ({ label: l, checked: this.sort === k, action: () => this.setSort(k) })),
       ] },
@@ -740,6 +1036,7 @@ class Files {
         { label: 'Smart Folders', icon: 'search', disabled: !vfs.get(SMART_HOME), action: go(SMART_HOME) },
         { label: 'Applications', icon: 'grid', disabled: !vfs.get('mnt:apps'), action: go('mnt:apps') },
         { label: 'Stationery', icon: 'file-plus', disabled: !vfs.get(STATIONERY), action: go(STATIONERY) },
+        { label: 'Trash', icon: 'trash', action: () => { vfs.ensureFolder(TRASH); this.navigate(TRASH); } },
       ] },
     ];
   }
@@ -756,7 +1053,7 @@ class Files {
       // 1 · always open: where am I, how do I move, how is it shown, find
       { title: 'Location', action: { icon: 'plus', title: 'New Document (Alt+N)', action: () => this.newDoc() }, fields: [
         { type: 'list', id: 'path-' + chain.length, items: chain.map((n, i) => ({
-          id: n.id, label: n.id === 'root' ? 'Home' : n.name, icon: i === 0 ? 'home' : vfs.isSmart(n) ? 'search' : n.virtual ? 'layers' : 'folder', active: n.id === f.id,
+          id: n.id, label: n.id === 'root' ? 'Home' : n.name, icon: i === 0 ? 'home' : n.id === TRASH ? 'trash' : vfs.isSmart(n) ? 'search' : n.virtual ? 'layers' : 'folder', active: n.id === f.id,
           labelStyle: `padding-left:${i * 12}px`, action: () => this.navigate(n.id),
           menu: () => [
             { label: 'Open', icon: 'external', action: () => this.navigate(n.id) },
@@ -769,6 +1066,7 @@ class Files {
           { icon: 'arrow-up', title: 'Enclosing folder', disabled: f.id === 'root', action: () => this.navigate(f.parent) },
           { icon: 'grid', title: 'Icons', active: this.view === 'icons', action: () => this.setView('icons') },
           { icon: 'rows', title: 'List', active: this.view === 'list', action: () => this.setView('list') },
+          { icon: 'columns', title: 'Columns', active: this.view === 'columns', action: () => this.setView('columns') },
         ] },
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: this.scope === 'all' ? 'Search everywhere' : `Search in ${where}`, onInput: v => this.setQuery(v) },
         // while searching: where to search, and keeping the search as a smart folder
@@ -785,6 +1083,12 @@ class Files {
         { type: 'note', id: 'smartnote', text: (f.meta.scope && vfs.get(f.meta.scope) ? `Searches ${vfs.pathOf(f.meta.scope)}. ` : 'Searches all of Home. ')
           + (this.dropHint(f) || 'Its contents update by themselves.') },
       ] });
+    } else if (f.id === TRASH) {
+      const c = vfs.children(TRASH).length;
+      sections.push({ title: 'Trash', fields: [
+        { type: 'note', id: 'trashnote', text: c ? `${countLabel(c)}. Put Back returns them to where they were deleted from; emptying the Trash deletes them for good.` : 'Deleted files wait here until you empty the Trash.' },
+        { type: 'buttons', id: 'trashacts', grow: true, buttons: [{ label: 'Empty Trash…', icon: 'trash', danger: true, disabled: !c, action: () => this.emptyTrash() }] },
+      ] });
     } else if (f.virtual) {
       const m = vfs.mountOf(f);
       sections.push({ title: 'File Drawer', fields: [
@@ -796,23 +1100,29 @@ class Files {
       const n = nodes[0];
       const opener = n.type === 'dir' ? null : openerName(n);
       const isPad = n.parent === STATIONERY && templates().some(t => t.id === n.id);
-      const writable = vfs.isWritable(n);
+      const writable = vfs.isWritable(n) && n.id !== TRASH;
+      const trashed = inTrash(n);
+      const from = trashed && n.meta?.trashedFrom ? vfs.get(n.meta.trashedFrom) : null;
       sections.push({ title: 'Selection', fields: [
-        { type: 'preview', id: 'pv', ...previewFor(n) },
+        this.mode === 'columns' ? null : { type: 'preview', id: 'pv', ...previewFor(n) }, // column view shows it in the window
+        trashed ? { type: 'note', id: 'trashfrom', text: `Deleted ${n.meta?.trashedAt ? formatDate(n.meta.trashedAt) : ''} from ${from ? (from.id === 'root' ? 'Home' : vfs.pathOf(from.id)) : 'Home'}.` } : null,
         writable ? { type: 'text', id: 'name', label: 'Name', value: n.name, onChange: v => vfs.rename(n.id, v) } : null,
         vfs.isSmart(n) ? { type: 'text', id: 'selq', label: 'Finds', icon: 'search', value: n.meta.query, onChange: v => this.setSmartQuery(n.id, v) } : null,
         { type: 'buttons', id: 'acts', grow: true, className: 'f-files-acts', buttons: [
           isPad ? { label: 'New', icon: 'file-plus', title: 'Make a new document from this stationery', action: () => this.newDoc(n.id) } : null,
-          { label: isPad ? 'Edit' : opener ? `Open in ${opener}` : 'Open', icon: isPad ? 'pencil' : 'external', title: isPad ? 'Edit the stationery itself' : null, action: () => this.openNode(n) },
-          writable ? { icon: 'trash', title: 'Delete…', danger: true, action: () => this.deleteSel() } : null,
+          trashed ? { label: 'Put Back', icon: 'rotate-ccw', action: () => this.putBack([n.id]) } : null,
+          trashed ? null : { label: isPad ? 'Edit' : opener ? `Open in ${opener}` : 'Open', icon: isPad ? 'pencil' : 'external', title: isPad ? 'Edit the stationery itself' : null, action: () => this.openNode(n) },
+          writable ? { icon: 'trash', title: trashed || n.virtual ? 'Delete…' : 'Move to Trash', danger: true, action: () => this.deleteSel() } : null,
         ].filter(Boolean) },
       ].filter(Boolean) });
       sections.push(this.propertySheet(n));
     } else if (nodes.length > 1) {
       sections.push({ title: `${nodes.length} Selected`, fields: [
-        { type: 'buttons', id: 'acts', grow: true, buttons: [
-          { label: 'Open All', icon: 'external', action: () => nodes.forEach(n => this.openNode(n)) },
-          nodes.every(n => vfs.isWritable(n)) ? { icon: 'trash', title: 'Delete…', danger: true, action: () => this.deleteSel() } : null,
+        { type: 'buttons', id: 'acts', grow: true, className: 'f-files-acts', buttons: [
+          nodes.every(inTrash) ? { label: 'Put Back', icon: 'rotate-ccw', action: () => this.putBack(nodes.map(n => n.id)) }
+            : { label: 'Open All', icon: 'external', action: () => nodes.forEach(n => this.openNode(n)) },
+          nodes.every(n => vfs.isWritable(n) && !n.virtual) && !nodes.every(inTrash) ? { label: 'Rename…', icon: 'pencil', title: `Rename ${nodes.length} items (F2)`, action: () => this.batchRename() } : null,
+          nodes.every(n => vfs.isWritable(n) && n.id !== TRASH) ? { icon: 'trash', title: nodes.every(n => !n.virtual && !inTrash(n)) ? 'Move to Trash' : 'Delete…', danger: true, action: () => this.deleteSel() } : null,
         ].filter(Boolean) },
       ] });
     }
@@ -854,9 +1164,17 @@ class Files {
       ] },
       { type: 'note', id: 'padnote', text: 'Click a template to start a new document from it.' },
     ] });
+    if (this.mode === 'list') {
+      const shown = new Set(this.activeCols(this.cur).map(([l]) => l));
+      sections.push({ title: 'List Columns', collapsed: true, fields: [
+        ...this.availableCols(this.cur).map(([l]) => ({ type: 'toggle', id: 'col-' + l, label: l, value: shown.has(l), onChange: v => this.toggleCol(l, v) })),
+        this.colPick ? { type: 'buttons', id: 'colauto', grow: true, buttons: [{ label: 'Automatic Columns', icon: 'rotate-ccw', title: 'Show the columns that suit what is in the folder', action: () => { this.colPick = null; this.render(); this.emitSel(); this.ctx.persist(); } }] }
+          : { type: 'note', id: 'colnote', text: 'Columns follow what the folder holds (mail, contacts, pictures…) until you pick your own.' },
+      ] });
+    }
     sections.push({ title: 'Sort', collapsed: true, fields: [
       { type: 'select', id: 'sort', label: 'Sort by', value: this.sort, options: [{ value: 'name', label: 'Name' }, { value: 'kind', label: 'Kind' }, { value: 'modified', label: 'Date Modified' }, { value: 'size', label: 'Size' }], onChange: v => this.setSort(v) },
-      { type: 'note', text: 'F2 renames in place.' },
+      { type: 'note', text: 'F2 renames in place; with several items selected it renames them all.' },
     ] });
     return { scope: 'files', sections };
   }
