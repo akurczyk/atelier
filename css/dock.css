@@ -1,0 +1,66 @@
+/* Dock editing: pins, running-but-unpinned apps, drag to reorder / add / remove. */
+
+/* Long Docks scroll instead of pushing the minimized windows off screen. */
+.dock-apps { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; min-height: 0; flex: 0 1 auto; padding: 2px 0; }
+.dock-apps::-webkit-scrollbar { display: none; }
+.dock-sep-run { width: 18px; margin: 8px 0 10px; opacity: .7; }
+.dock-run:empty { display: none; }
+
+/* While the Launcher is open the Dock floats above its scrim, ready to be edited. */
+body.launcher-open #dock {
+  z-index: 850;
+  box-shadow: var(--shadow-pop), 0 0 0 1px rgb(255 255 255 / .14);
+}
+
+/* Any app drag: the Dock lights up as a place to drop it. */
+#dock { transition: transform var(--dur-ov) var(--ease-out), opacity var(--dur-ov) var(--ease-out), box-shadow var(--dur) var(--ease-out); }
+#dock.drop-hover { outline: none; }
+body.dk-dragging #dock { box-shadow: var(--shadow-panel), 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+body.dk-dragging #dock.dk-over { box-shadow: var(--shadow-pop), 0 0 0 2px var(--accent); }
+body.dk-dragging #dock .dock-btn:hover .appicon { transform: none; }
+
+/* Insertion gap: an empty slot that opens where the app will land. */
+.dock-gap {
+  flex: none; width: 44px; height: 44px; margin: 0; border-radius: 12px;
+  background: var(--accent-softer); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: dk-gap-in var(--dur) var(--ease-out);
+}
+.dock-gap.instant { animation: none; }
+.dock-gap.closing {
+  height: 0; margin-top: calc(-1 * var(--dock-gap)); opacity: 0;
+  transition: height var(--dur) var(--ease-out), margin var(--dur) var(--ease-out), opacity var(--dur-fast);
+}
+@keyframes dk-gap-in { from { height: 0; margin-top: calc(-1 * var(--dock-gap)); opacity: 0; } }
+
+/* The tile being dragged leaves the Dock (the gap stands in for it). */
+.dock-app.dk-src { display: none; }
+.dock-app.dk-src-dim { opacity: .35; }
+.dock-app.dk-here { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dock-app.dk-here .appicon { transform: scale(.8); }
+
+/* Ghost of an app: just its icon, centred under the pointer (the Dock is at the screen edge). */
+.dnd-ghost .gi:has(.appicon) { background: transparent; width: 40px; height: 40px; }
+body.dk-dragging .dnd-ghost { margin: -38px 0 0 -40px; padding: 6px; border-radius: 14px; }
+body.dk-dragging .dnd-ghost .gl { display: none; }
+
+/* Dragging a pinned app out of the Dock: "Remove" hint, then a poof on release. */
+.dnd-ghost .dk-rm {
+  position: absolute; left: 50%; bottom: -11px; translate: -50% 0; scale: 0;
+  padding: 1px 8px; border-radius: 999px; background: var(--danger); color: #fff;
+  font-size: var(--fs-2xs, 10px); font-weight: 700; letter-spacing: .03em; white-space: nowrap;
+  transition: scale var(--dur-fast) var(--ease-out);
+}
+.dnd-ghost.dk-remove { opacity: .82; }
+.dnd-ghost.dk-remove .dk-rm { scale: 1; }
+.dnd-ghost.dk-remove .gp { scale: 0; }
+
+.dk-poof { position: fixed; z-index: 5001; width: 0; height: 0; pointer-events: none; }
+.dk-poof i {
+  position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%;
+  background: color-mix(in srgb, var(--fg-3) 55%, white);
+  animation: dk-poof 520ms var(--ease-out) forwards;
+}
+@keyframes dk-poof {
+  from { transform: rotate(var(--a)) translateY(0) scale(.6); opacity: .9; }
+  to { transform: rotate(var(--a)) translateY(-30px) scale(1.3); opacity: 0; }
+}

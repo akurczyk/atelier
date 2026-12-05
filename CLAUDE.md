@@ -1,0 +1,110 @@
+# CLAUDE.md — Atelier (document-oriented GUI prototype)
+
+A browser-simulated desktop OS used as a **design experiment**: what it feels like to work in a
+document-oriented interface. Interactions must feel smooth and polished; the apps behind them can be
+simplified and all their data is fake. See README.md for the user-facing tour.
+
+## Run & check
+
+- Serve: `python3 tools/serve.py 8000` (no-cache static server) → http://localhost:8000.
+  `file://` does not work (ES modules are blocked; the page shows an explanation).
+- Vanilla ES modules + CSS. **No build step, no frameworks, no npm runtime deps.**
+  `package.json` only holds the dev tool `playwright-core`.
+- Browser check after every change: `npm install` once, then
+  `node tools/shot.mjs out.png [scenario.mjs] [--dark]`. It opens Chrome at 1440×900, runs the
+  scenario (`export default async (page, logs) => {}`), screenshots, and prints console errors.
+  Look at the screenshot (Read tool). Target: **zero console errors**, light and dark theme.
+  Useful in scenarios:
+  - `await page.evaluate(async () => (await import('/js/core/wm.js')).wm.open('mail', {}))`
+  - `(await import('/js/core/settings.js')).settings.set('theme', 'dark')`
+  - Dock buttons: `#dock .dock-sys[aria-label="Launcher"]`, `[aria-label="All Windows"]`.
+- Each Playwright context starts with empty localStorage, so you get fresh seed data. The desktop
+  always starts with no windows.
+
+## Design rules (agreed with the user; keep them)
+
+1. **Document-centric.** Every document, folder, page, conversation, album or video is its own
+   window. No tabs.
+2. **No toolbars, address bars or side panes inside windows.** A window shows only its content.
+   Every tool lives in the **inspector** in the left panel.
+3. **Inspector tiers**, ordered by frequency of use:
+   - (1) always-open sections at the top: navigation and the main actions;
+   - (2) open sections: the selection and what you do with it;
+   - (3) `collapsed: true` disclosure sections for details and settings, kept out of the way.
+4. **Opening rules.**
+   - Opening an existing thing (folder, link, conversation, album…) navigates **in the current
+     window**; Alt opens a new one.
+   - Creating a **new** document (new email, conversation, playlist, chat…) opens a **new window**.
+   - A document of another type opens in its own app.
+5. **Windows.**
+   - Rounded, no frame. Only the **title bar** carries the window color: grey by default, or the
+     user's color set from the color chip next to the app name in the panel (or by right-clicking
+     the title bar).
+   - macOS-style traffic lights on the left; the title is centred.
+   - Minimize flies the window into the Dock.
+6. **Dock** (right edge, vertically centred, only as tall as its content):
+   - Order: Launcher, All Windows, pinned apps, running unpinned apps, minimized windows.
+   - The default pins are a small curated set (`js/core/pins.js`). The user pins and unpins by
+     dragging, including from the Launcher grid while the Launcher is open.
+7. **Visual style.**
+   - Light, translucent materials and soft shadows; no skeuomorphism.
+   - App icons are flat, colourful rounded tiles (`js/core/appicons.js`), not glossy "candy".
+   - UI icons are clean line icons.
+   - All colours, radii, gaps and timings are CSS variables in `css/tokens.css`. Respect
+     `prefers-reduced-motion`.
+8. The **clock and logo** (a user on a document) sit on the wallpaper at the bottom-left, above
+   windows. They get a thin dark outline when what's behind them is light (`js/core/clock.js`).
+
+## Architecture map
+
+- `index.html` loads the CSS files (tokens, shell, window, inspector, apps, launcher, icons, dock,
+  music, video, assistant) and `js/main.js`.
+- `js/core/`:
+  - `wm.js`: windows, focus, snap, minimize, colors. `makeCtx` is the API apps get.
+  - `panel.js`: menus, quick actions, inspector host.
+  - `inspector.js`: declarative form renderer.
+  - `dock.js` + `pins.js`: the Dock and its pin list.
+  - `launcher.js`: grid, search list, drop mode.
+  - `overview.js`: All Windows, with color and app filters.
+  - `hotcorners.js`, `clock.js`.
+  - `vfs.js` + `samples.js`: virtual file system.
+  - `dnd.js` + `payload.js`: drag payloads `file`, `link`, `text` and `app`.
+  - `sheet.js`: dialogs that slide down from the title bar.
+  - `popover.js`: menus.
+  - `settings.js`, `wallpapers.js`, `storage.js` (localStorage prefix `atelier.v1.`).
+  - `bus.js`: the event bus.
+  - `icons.js`: line icons. `appicons.js`: app icons via `appIcon(app, size)`.
+- `js/apps/`: one module per app. Shared stores and engines live in `js/apps/lib/`:
+  - `store.js`, `people.js`, `mailstore.js`: personal-data stores;
+  - `synth.js`, `music-catalog.js`, `music-library.js`: the generated music;
+  - `reels.js`: the generated videos;
+  - `brain.js`: Companion's intent parser.
+- **App API**: a module exports `{ id, name, icon, description, keywords, defaultSize?, create() }`.
+  The instance implements `mount(el, params, ctx)`, `getMenu()`, `getInspector(selection)`,
+  `serialize()`, and optionally `unmount`, `focus`, `acceptsDrop`, `onDrop`. It calls
+  `ctx.emit('selectionchange', state)` to refresh the inspector. Register new apps in
+  `js/core/apps.js`, and give them a designed icon in `appicons.js`.
+- **Inspector rebuilds**: the inspector rebuilds when its *structure* changes (section titles,
+  field ids/types, list item labels). Otherwise it only updates values. Keep titles, ids and labels
+  **stable** while typing, dragging or playing, or fields lose focus and flicker.
+- Menu items: `{ label, icon, shortcut ('Mod+…', 'Alt+…'), action, disabled, checked, pin }`.
+  `pin` makes a quick button under the menus; don't duplicate inspector tools there. Global
+  shortcuts are matched in `js/main.js`. `⌘/Ctrl+W/N/T` are reserved by the browser, so use `Alt`.
+
+## Working conventions
+
+- Build DOM with `h()` from `js/core/util.js`. Use `icon(name, size)` for UI glyphs and
+  `appIcon(app, size)` for apps. Read the existing apps before writing a new one (`editor.js`,
+  `draw.js` and `music.js` are good references).
+- Prefer small surgical edits. Several files are shared (`apps.js`, `appicons.js`, `icons.js`,
+  `index.html`, `shell.css`): re-read them before editing.
+- When verifying, also check the All Windows overview and minimized Dock thumbnails. They clone or
+  scale real windows, so window CSS changes show up there.
+- Known gotchas:
+  - Companion reaches into other apps' window instances. Prefer adding public hooks (e.g. calendar
+    `addEvent`, messages `send`, mail `sendMessage`) over more instance poking.
+  - Windows aren't persisted, by design.
+  - Many websites refuse to be shown in iframes.
+- The user likes iterating with screenshots and short summaries. For large or multi-part requests
+  they prefer parallel **subagents** with clearly separated file ownership, to keep the main
+  context small.

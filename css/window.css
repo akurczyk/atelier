@@ -1,0 +1,136 @@
+/* ==========================================================================
+   Windows, title bars, resize handles, snapping preview, sheets, controls
+   ========================================================================== */
+.window {
+  /* Frameless: the content runs edge to edge and only the title bar carries the
+     chrome color. Grey by default; a window color tints the title bar. */
+  --chrome: var(--chrome-grey);
+  position: absolute; display: flex; flex-direction: column;
+  background: var(--bg-window); border-radius: var(--r-window);
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / .18), var(--shadow-window);
+  transform-origin: 0 0;
+  transition: opacity var(--dur) var(--ease-out), transform var(--dur-ov) var(--ease-out), box-shadow var(--dur);
+}
+.window.colored { --chrome: color-mix(in srgb, var(--gc) var(--chrome-tint), var(--chrome-grey)); }
+.window.active { box-shadow: 0 0 0 .5px rgb(0 0 0 / .22), var(--shadow-window-active); }
+/* frameless dark windows: a faint light edge keeps them apart from dark content behind */
+[data-theme=dark] .window { box-shadow: 0 0 0 .5px rgb(255 255 255 / .1), var(--shadow-window); }
+[data-theme=dark] .window.active { box-shadow: 0 0 0 .5px rgb(255 255 255 / .12), var(--shadow-window-active); }
+.window.anim { transition: left var(--dur-slow) var(--ease-out), top var(--dur-slow) var(--ease-out), width var(--dur-slow) var(--ease-out), height var(--dur-slow) var(--ease-out), opacity var(--dur) var(--ease-out), transform var(--dur-ov) var(--ease-out), box-shadow var(--dur); }
+.window.anim-size { transition: width var(--dur) var(--ease-out), height var(--dur) var(--ease-out); }
+.window.opening { opacity: 0; transform: translateY(10px) scale(.985); }
+.window.minimizing { transition: transform 360ms cubic-bezier(.5, 0, .75, .3), opacity 360ms ease-in !important; pointer-events: none; }
+.window.minimized { display: none; }
+.window.closing { opacity: 0; transform: scale(.97); transform-origin: 50% 50%; }
+
+.titlebar {
+  flex: none; height: var(--titlebar-h); display: flex; align-items: center; position: relative;
+  padding: 0 12px 0 14px; background: var(--chrome);
+  border-radius: var(--r-window) var(--r-window) 0 0; user-select: none;
+  box-shadow: inset 0 -.5px 0 rgb(0 0 0 / .16); /* hairline between title bar and content */
+  transition: background var(--dur);
+}
+/* Traffic lights (close · minimize · zoom), macOS colors; grey on inactive windows */
+.traffic { display: flex; gap: 8px; position: relative; z-index: 2; flex: none; }
+.tl {
+  --c: #ff5f57; --e: #e0443e;
+  width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0;
+  background: var(--c); box-shadow: inset 0 0 0 .5px var(--e);
+  display: grid; place-items: center; color: rgb(0 0 0 / .55);
+}
+.tl-min { --c: #febc2e; --e: #dea123; }
+.tl-zoom { --c: #28c840; --e: #1aab29; }
+.window:not(.active) .traffic:not(:hover) .tl { --c: #c9c9cd; --e: #b5b5ba; }
+[data-theme=dark] .window:not(.active) .traffic:not(:hover) .tl { --c: #55565c; --e: #4a4b50; }
+.tl .ico { opacity: 0; transition: opacity 80ms; }
+.traffic:hover .tl .ico { opacity: 1; }
+.tl:active { filter: brightness(.82); }
+/* Title centred in the bar, like macOS */
+.win-title-wrap {
+  position: absolute; left: 84px; right: 84px; top: 0; bottom: 0; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0;
+}
+.win-app-icon { color: var(--fg-2); display: grid; place-items: center; flex: none; }
+.win-title {
+  min-width: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--fg-2); opacity: .8;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.window.active .win-title { color: var(--fg); opacity: 1; }
+
+.win-body {
+  flex: 1; min-height: 0; position: relative; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--bg-window); border-radius: 0 0 var(--r-window) var(--r-window);
+}
+.app-error { padding: 24px; color: var(--danger); }
+
+/* Resize handles: only floating windows */
+.rz { position: absolute; z-index: 30; }
+.window.maximized .rz { display: none; }
+.rz-n { top: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.rz-s { bottom: -3px; left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.rz-e { right: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.rz-w { left: -3px; top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.rz-ne { right: -4px; top: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+.rz-sw { left: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
+.rz-nw { left: -4px; top: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
+.rz-se { right: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
+
+/* Snap zone preview */
+.snap-preview {
+  position: absolute; pointer-events: none; border-radius: var(--r-window);
+  background: color-mix(in srgb, var(--accent) 16%, rgb(var(--panel-rgb) / .35));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  opacity: 0; transition: opacity var(--dur) var(--ease-out), left var(--dur) var(--ease-out), top var(--dur) var(--ease-out), width var(--dur) var(--ease-out), height var(--dur) var(--ease-out);
+}
+.snap-preview.show { opacity: 1; }
+
+/* ---------- Sheets ------------------------------------------------------ */
+.sheet-layer {
+  position: absolute; left: 0; right: 0; top: var(--titlebar-h); bottom: 0; z-index: 40;
+  display: flex; justify-content: center; align-items: flex-start; pointer-events: none;
+  border-radius: 0 0 var(--r-window) var(--r-window); overflow: hidden;
+  background: transparent; transition: background var(--dur-slow) var(--ease-out);
+}
+.sheet-layer.open { pointer-events: auto; background: rgb(0 0 0 / .14); }
+.sheet {
+  width: min(460px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto;
+  background: var(--bg-elevated); border-radius: 0 0 14px 14px; padding: 20px 22px 16px;
+  box-shadow: 0 0 0 .5px var(--line-strong), 0 18px 44px rgb(0 0 0 / .22);
+  transform: translateY(-104%); transition: transform var(--dur-slow) var(--ease-out);
+}
+.sheet-layer.open .sheet { transform: none; }
+.sheet-title { margin: 0 0 4px; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -.01em; }
+.sheet-msg { margin: 0 0 14px; color: var(--fg-2); font-size: var(--fs-sm); }
+.sheet-body:empty { display: none; }
+.sheet-body { margin-bottom: 16px; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.sheet .field-full { width: 100%; }
+.sheet-form .insp-section { padding: 0; }
+.sheet-form .insp-section + .insp-section { margin-top: 12px; }
+.sheet-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.sheet-pick button { border: 0; padding: 4px; border-radius: 10px; background: transparent; text-align: center; font-size: var(--fs-xs); color: var(--fg-2); }
+.sheet-pick button img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 7px; display: block; margin-bottom: 4px; box-shadow: 0 0 0 1px var(--line); }
+.sheet-pick button.sel { background: var(--accent-soft); color: var(--fg); }
+
+/* ---------- Common controls -------------------------------------------- */
+.btn {
+  height: 30px; padding: 0 14px; border-radius: var(--r-ctl); border: 0; font-size: var(--fs-sm); font-weight: 500;
+  background: var(--field); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background var(--dur-fast), transform var(--dur-fast);
+}
+.btn:hover { background: var(--field-hover); }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); }
+.btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
+.btn.danger { background: var(--danger); color: #fff; }
+.btn:disabled { opacity: .45; }
+.field {
+  height: 30px; padding: 0 10px; border-radius: var(--r-ctl); border: 0; outline: 0;
+  background: var(--field); color: var(--fg); font-size: var(--fs-sm); min-width: 0;
+  box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--dur-fast), background var(--dur-fast);
+}
+.field:hover { background: var(--field-hover); }
+.field:focus { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 3px var(--accent-soft); background: var(--bg-window); }
+textarea.field { height: auto; padding: 7px 10px; resize: vertical; line-height: 1.4; }
+select.field { appearance: none; padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }

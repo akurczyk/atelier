@@ -1,0 +1,108 @@
+/* ==========================================================================
+   Design tokens — every color, radius, gap, type size and timing lives here.
+   JS (core/settings.js) overrides a few of them at runtime from Settings.
+   ========================================================================== */
+:root {
+  /* Typography */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-serif: "New York", "Iowan Old Style", Charter, Georgia, serif;
+
+  --fs-base: 15px;                          /* body text (Settings → Text size) */
+  --fs-2xs: calc(var(--fs-base) * 0.733);   /* 11 — captions, badges */
+  --fs-xs:  calc(var(--fs-base) * 0.8);     /* 12 — section headers (caps) */
+  --fs-sm:  calc(var(--fs-base) * 0.867);   /* 13 — labels, secondary */
+  --fs-md:  var(--fs-base);                 /* 15 — body */
+  --fs-lg:  calc(var(--fs-base) * 1.133);   /* 17 — panel title */
+  --fs-xl:  calc(var(--fs-base) * 1.467);   /* 22 — headings */
+  --fs-2xl: calc(var(--fs-base) * 2.133);   /* 32 — display */
+  --lh: 1.45;
+
+  /* Geometry */
+  --gap: 12px;
+  --panel-w: 280px;
+  --dock-w: 64px;
+  --titlebar-h: 40px;
+  --screen-radius: 20px;
+  --r-panel: 16px;
+  --r-window: 14px;
+  --r-ctl: 8px;
+  --r-sm: 6px;
+  --r-xs: 4px;
+
+  /* Color */
+  --accent: #2f7cf6;
+  --accent-fg: #fff;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 8%, transparent);
+  --danger: #e5484d;
+  --success: #30a46c;
+  --panel-alpha: 0.68;
+  --material: rgb(var(--panel-rgb) / var(--panel-alpha));
+  --blur: blur(28px) saturate(170%);
+
+  /* Motion */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 260ms;
+  --dur-ov: 260ms;
+  --dwell: 150ms;
+  --ease-out: cubic-bezier(.22, .9, .28, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+}
+
+[data-theme="light"] {
+  --chrome-grey: #dedee3;
+  --chrome-tint: 42%;
+  color-scheme: light;
+  --fg: #1c1c1e;
+  --fg-2: #56565e;
+  --fg-3: #8b8b93;
+  --bg-window: #ffffff;
+  --bg-sunken: #f4f4f6;
+  --bg-elevated: #ffffff;
+  --titlebar: #fbfbfc;
+  --hover: rgb(0 0 0 / .05);
+  --press: rgb(0 0 0 / .09);
+  --line: rgb(0 0 0 / .08);
+  --line-strong: rgb(0 0 0 / .14);
+  --field: rgb(0 0 0 / .05);
+  --field-hover: rgb(0 0 0 / .075);
+  --panel-rgb: 246 246 249;
+  --scrim: rgb(20 20 30 / .18);
+  --shadow-window: 0 1px 2px rgb(0 0 0 / .05), 0 8px 22px rgb(0 0 0 / .10), 0 22px 48px rgb(0 0 0 / .08);
+  --shadow-window-active: 0 1px 2px rgb(0 0 0 / .06), 0 12px 30px rgb(0 0 0 / .16), 0 30px 70px rgb(0 0 0 / .12);
+  --shadow-panel: 0 0 0 .5px rgb(0 0 0 / .10), 0 8px 30px rgb(0 0 0 / .10);
+  --shadow-pop: 0 0 0 .5px rgb(0 0 0 / .10), 0 12px 32px rgb(0 0 0 / .18);
+}
+
+[data-theme="dark"] {
+  --chrome-grey: #3a3b41;
+  --chrome-tint: 45%;
+  color-scheme: dark;
+  --fg: #f2f2f5;
+  --fg-2: #b3b3bc;
+  --fg-3: #80808a;
+  --bg-window: #1e1f23;
+  --bg-sunken: #17181b;
+  --bg-elevated: #26272c;
+  --titlebar: #232428;
+  --hover: rgb(255 255 255 / .06);
+  --press: rgb(255 255 255 / .10);
+  --line: rgb(255 255 255 / .08);
+  --line-strong: rgb(255 255 255 / .14);
+  --field: rgb(255 255 255 / .07);
+  --field-hover: rgb(255 255 255 / .10);
+  --panel-rgb: 34 35 40;
+  --scrim: rgb(0 0 0 / .35);
+  --shadow-window: 0 0 0 .5px rgb(0 0 0 / .6), 0 8px 24px rgb(0 0 0 / .35), 0 22px 50px rgb(0 0 0 / .25);
+  --shadow-window-active: 0 0 0 .5px rgb(0 0 0 / .7), 0 12px 32px rgb(0 0 0 / .45), 0 30px 70px rgb(0 0 0 / .35);
+  --shadow-panel: 0 0 0 .5px rgb(255 255 255 / .08), 0 8px 30px rgb(0 0 0 / .35);
+  --shadow-pop: 0 0 0 .5px rgb(255 255 255 / .10), 0 12px 32px rgb(0 0 0 / .5);
+}
+
+[data-motion="off"] { --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; --dur-ov: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; --dur-ov: 0ms; }
+}

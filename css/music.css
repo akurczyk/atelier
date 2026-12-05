@@ -1,0 +1,200 @@
+/* Music — the window is one page of the catalog (Home, Search, Artist, Album, Playlist, Genre,
+   Your Library); all controls live in the inspector. */
+.app-music { background: var(--bg-window); }
+.mu-root {
+  --mu-c1: #888; --mu-c2: #555; --mu-c3: #ccc;
+  flex: 1; min-height: 0; overflow: auto; outline: none; container-type: inline-size;
+  background:
+    radial-gradient(120% 340px at 0% 0%, color-mix(in srgb, var(--mu-c1) 30%, transparent), transparent 70%),
+    radial-gradient(90% 300px at 100% 0%, color-mix(in srgb, var(--mu-c2) 22%, transparent), transparent 70%),
+    var(--bg-window);
+  background-attachment: local;
+  padding-bottom: 18px;
+}
+.mu-root.drop-hover { box-shadow: inset 0 0 0 3px var(--accent); }
+
+/* ---- shared page header: artwork + title + visualizer ---- */
+.mu-head { display: grid; grid-template-columns: minmax(150px, 230px) 1fr; gap: 26px; align-items: end; padding: 28px 30px 20px; }
+.mu-art { aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--mu-c2);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 14px 34px -8px color-mix(in srgb, var(--mu-c2) 70%, transparent), 0 0 0 .5px rgb(0 0 0 / .12); }
+.mu-art img { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; transition: transform 1.2s var(--ease-out); }
+.mu-root.is-playing .mu-art img { transform: scale(1.03); }
+.mu-meta { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mu-kind { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--fg-3); }
+.mu-root h1 { margin: 0; font-family: var(--font-display, inherit); font-size: clamp(22px, 5cqi, 36px); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; color: var(--fg); overflow-wrap: anywhere; }
+.mu-by { font-size: var(--fs-lg); font-weight: 500; color: color-mix(in srgb, var(--mu-c2) 55%, var(--fg)); }
+.mu-byline { display: inline-flex; align-items: center; gap: 8px; }
+.mu-byline img { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 .5px rgb(0 0 0 / .15); }
+.mu-desc { font-size: var(--fs-sm); color: var(--fg-2); line-height: 1.4; }
+.mu-facts { font-size: var(--fs-sm); color: var(--fg-3); }
+.mu-viz { width: 100%; height: 42px; margin-top: 10px; display: block; opacity: .9; }
+
+/* links inside the document (artist, album, genre) */
+.mu-link { cursor: pointer; color: inherit; border-radius: 3px; }
+.mu-link:hover { text-decoration: underline; color: var(--fg); }
+.mu-link.soft { color: inherit; }
+
+/* Home / Search / Library title */
+.mu-hello { padding: 26px 30px 6px; display: flex; flex-direction: column; gap: 4px; }
+.mu-hello h1 { font-size: clamp(24px, 5cqi, 34px); }
+
+/* Artist hero */
+.mu-hero { display: flex; align-items: flex-end; gap: 24px; padding: 34px 30px 22px; min-height: 200px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mu-c1) 55%, transparent), transparent); }
+.mu-hero-pic { width: clamp(120px, 26cqi, 200px); aspect-ratio: 1; border-radius: 50%; object-fit: cover; flex: none;
+  box-shadow: 0 16px 40px -10px color-mix(in srgb, var(--mu-c2) 80%, transparent), 0 0 0 .5px rgb(0 0 0 / .15); }
+.mu-hero h1 { font-size: clamp(28px, 8cqi, 58px); letter-spacing: -.035em; }
+
+/* Genre band */
+.mu-band { margin: 18px 22px 6px; padding: 34px 26px 24px; border-radius: 16px; color: #fff; display: flex; flex-direction: column; gap: 6px;
+  background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--mu-c3) 45%, transparent), transparent 60%), linear-gradient(135deg, var(--mu-c1), var(--mu-c2)); }
+.mu-band .mu-kind { color: rgb(255 255 255 / .75); }
+.mu-band h1 { color: #fff; font-size: clamp(28px, 7cqi, 50px); }
+.mu-band .mu-desc { color: rgb(255 255 255 / .85); font-size: var(--fs-md); }
+
+/* ---- songs ---- */
+.mu-tracks { padding: 4px 18px 8px; display: flex; flex-direction: column; }
+.mu-shelf .mu-tracks { padding: 0; }
+.mu-row {
+  position: relative;
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  min-height: 46px; padding: 5px 12px; border-radius: 9px; cursor: default; user-select: none;
+}
+.mu-tracks.thumbs .mu-row { grid-template-columns: 30px 38px minmax(0, 1fr) auto auto; min-height: 52px; }
+.mu-tracks.with-album .mu-row { grid-template-columns: 30px minmax(0, 1.4fr) minmax(0, 1fr) auto auto; }
+.mu-tracks.thumbs.with-album .mu-row { grid-template-columns: 30px 38px minmax(0, 1.4fr) minmax(0, 1fr) auto auto; }
+.mu-row + .mu-row { box-shadow: inset 0 1px 0 var(--line); }
+.mu-row:hover { background: var(--hover); box-shadow: none; }
+.mu-row:hover + .mu-row, .mu-row.sel + .mu-row, .mu-row.current + .mu-row { box-shadow: none; }
+.mu-row.sel { background: var(--field-hover); box-shadow: none; }
+.mu-root:focus-visible .mu-row.sel, .mu-root:focus .mu-row.sel { background: var(--accent-soft); }
+.mu-row.current { background: color-mix(in srgb, var(--mu-c2) 14%, transparent); box-shadow: none; }
+.mu-row.current.sel { background: color-mix(in srgb, var(--mu-c2) 22%, transparent); }
+.mu-row.drop-before::before, .mu-row.drop-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.mu-row.drop-before::before { top: -2px; }
+.mu-row.drop-after::after { bottom: -2px; }
+.mu-num { position: relative; display: grid; place-items: center; height: 20px; font-size: var(--fs-sm); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mu-thumb { width: 38px; height: 38px; border-radius: 5px; display: block; box-shadow: 0 0 0 .5px rgb(0 0 0 / .12); }
+.mu-tt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mu-title { font-size: var(--fs-md); font-weight: 500; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-sub, .mu-alb { font-size: var(--fs-xs); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mu-alb { font-size: var(--fs-sm); }
+.mu-dur { font-size: var(--fs-sm); color: var(--fg-3); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.mu-row.current .mu-title { color: color-mix(in srgb, var(--mu-c2) 70%, var(--fg)); font-weight: 600; }
+
+/* like heart: outline on hover, filled when liked */
+.mu-heart { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: var(--fg-3); opacity: 0; cursor: pointer; transition: opacity var(--dur-fast), transform var(--dur-fast); }
+.mu-heart svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.mu-row:hover .mu-heart, .mu-row.sel .mu-heart { opacity: 1; }
+.mu-heart:hover { color: var(--fg); transform: scale(1.1); }
+.mu-row.liked .mu-heart { opacity: 1; color: #e8457a; }
+.mu-row.liked .mu-heart svg { fill: currentColor; stroke: none; }
+
+/* the "now playing" bars replace the number */
+.mu-eq { display: none; gap: 2px; align-items: end; height: 13px; }
+.mu-eq i { width: 3px; height: 100%; border-radius: 1.5px; background: color-mix(in srgb, var(--mu-c2) 75%, var(--fg)); transform-origin: bottom; transform: scaleY(.3); }
+.mu-row.current .mu-n { display: none; }
+.mu-row.current .mu-eq { display: flex; }
+.mu-row.playing .mu-eq i { animation: mu-bounce .9s ease-in-out infinite alternate; }
+.mu-row.playing .mu-eq i:nth-child(2) { animation-duration: .62s; animation-delay: -.3s; }
+.mu-row.playing .mu-eq i:nth-child(3) { animation-duration: .78s; animation-delay: -.5s; }
+@keyframes mu-bounce { 0% { transform: scaleY(.25); } 100% { transform: scaleY(1); } }
+
+.mu-foot { padding: 8px 30px 18px; font-size: var(--fs-xs); color: var(--fg-3); }
+
+/* ---- shelves of cards ---- */
+.mu-shelf { padding: 14px 30px 6px; }
+.mu-shelf > h2 { margin: 0 0 12px; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.015em; color: var(--fg); display: flex; align-items: baseline; gap: 12px; }
+.mu-more { margin-left: auto; font-size: var(--fs-sm); font-weight: 600; color: var(--fg-3); cursor: pointer; }
+.mu-more:hover { color: var(--fg); text-decoration: underline; }
+.mu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 6px 14px; }
+/* one row only: wrapped cards collapse to nothing */
+.mu-grid.one-row { grid-template-rows: auto; grid-auto-rows: 0; row-gap: 0; overflow: hidden; }
+.mu-card { min-width: 0; overflow: hidden; padding: 8px; margin: -8px -8px 0; border-radius: 12px; cursor: pointer; user-select: none; transition: background var(--dur-fast); }
+.mu-card:hover { background: var(--hover); }
+.mu-cover { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--bg-sunken); box-shadow: 0 0 0 .5px rgb(0 0 0 / .1), 0 6px 16px -6px rgb(0 0 0 / .3); }
+.mu-cover img { width: 100%; height: 100%; display: block; object-fit: cover; -webkit-user-drag: none; }
+.mu-card.round .mu-cover { border-radius: 50%; }
+.mu-ct { margin-top: 9px; font-size: var(--fs-sm); font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-cs { margin-top: 1px; font-size: var(--fs-xs); color: var(--fg-3); line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mu-card.round .mu-ct, .mu-card.round .mu-cs { text-align: center; }
+.mu-cplay { position: absolute; right: 8px; bottom: 8px; width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: var(--accent); color: var(--accent-fg); box-shadow: 0 6px 16px rgb(0 0 0 / .3); opacity: 0; transform: translateY(6px); transition: opacity var(--dur), transform var(--dur) var(--ease-out); }
+.mu-cplay svg { fill: currentColor; margin-left: 2px; }
+.mu-card:hover .mu-cplay, .mu-card.playing .mu-cplay { opacity: 1; transform: none; }
+.mu-cplay:hover { filter: brightness(1.1); transform: scale(1.05); }
+
+/* Home: quick tiles */
+.mu-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; padding: 12px 30px 10px; }
+.mu-qt { display: flex; align-items: center; gap: 12px; height: 56px; padding-right: 10px; border-radius: 8px; overflow: hidden; cursor: pointer; user-select: none;
+  background: color-mix(in srgb, var(--fg) 6%, transparent); font-size: var(--fs-sm); font-weight: 600; color: var(--fg); transition: background var(--dur-fast); }
+.mu-qt:hover { background: color-mix(in srgb, var(--fg) 11%, transparent); }
+.mu-qt img { width: 56px; height: 56px; flex: none; display: block; box-shadow: 2px 0 10px rgb(0 0 0 / .15); }
+.mu-qt img.round { border-radius: 50%; width: 46px; height: 46px; margin-left: 5px; }
+.mu-qt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* genre tiles */
+.mu-genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.mu-gtile { position: relative; height: 96px; border-radius: 10px; overflow: hidden; cursor: pointer; user-select: none; padding: 12px 14px;
+  background: linear-gradient(135deg, var(--gt), var(--gt2)); color: #fff; font-weight: 700; font-size: var(--fs-lg); letter-spacing: -.01em; transition: transform var(--dur-fast); }
+.mu-gtile:hover { transform: scale(1.02); }
+.mu-gtile span { position: relative; z-index: 1; text-shadow: 0 1px 8px rgb(0 0 0 / .2); }
+.mu-gtile img { position: absolute; width: 74px; height: 74px; right: -12px; bottom: -6px; transform: rotate(24deg); border-radius: 6px; box-shadow: 0 6px 16px rgb(0 0 0 / .35); }
+
+/* Search: top result + songs */
+.mu-sres { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; align-items: start; }
+.mu-sres > .mu-shelf:only-child { grid-column: 1 / -1; }
+.mu-sres .mu-songs { padding-left: 10px; }
+.mu-card.mu-top { margin: 0; padding: 18px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.mu-card.mu-top:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.mu-card.mu-top .mu-cover { width: 110px; }
+.mu-card.mu-top .mu-ct { margin-top: 16px; font-size: var(--fs-xl); text-align: left; }
+.mu-card.mu-top .mu-cs { text-align: left; }
+.mu-card.mu-top .mu-cplay { opacity: 1; transform: none; position: absolute; right: 18px; bottom: 18px; }
+.mu-card.mu-top { position: relative; }
+
+/* empty states */
+.mu-empty { margin: 18px 30px; padding: 36px 24px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; color: var(--fg-3); font-size: var(--fs-sm); }
+.mu-empty strong { color: var(--fg); font-size: var(--fs-lg); }
+.mu-empty .ico { color: var(--fg-3); }
+.mu-empty.mu-dropzone { border: 2px dashed var(--line-strong); }
+.mu-root.drop-hover .mu-dropzone { border-color: var(--accent); background: var(--accent-softer); }
+.mu-empty.small { margin: 0; padding: 14px 0; align-items: flex-start; text-align: left; }
+
+@container (max-width: 560px) {
+  .mu-head { grid-template-columns: 1fr; gap: 16px; padding: 20px 20px 14px; justify-items: start; }
+  .mu-art { width: min(200px, 64cqi); }
+  .mu-meta { width: 100%; }
+  .mu-tracks { padding: 2px 8px 8px; }
+  .mu-tracks.with-album .mu-row { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
+  .mu-tracks.thumbs.with-album .mu-row { grid-template-columns: 30px 38px minmax(0, 1fr) auto auto; }
+  .mu-alb { display: none; }
+  .mu-shelf, .mu-hello, .mu-quick { padding-left: 18px; padding-right: 18px; }
+  .mu-foot { padding: 6px 20px 16px; }
+  .mu-sres { grid-template-columns: 1fr; }
+  .mu-sres .mu-songs { padding-left: 18px; }
+  .mu-hero { flex-direction: column; align-items: flex-start; padding: 22px 20px 16px; }
+  .mu-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .mu-row.playing .mu-eq i { animation: none; transform: scaleY(.7); } .mu-art img, .mu-gtile, .mu-cplay { transition: none; } }
+
+/* ---- inspector: Now Playing ------------------------------------------------ */
+.insp-fields:has(> .mu-np-art) { display: grid; grid-template-columns: 64px 1fr; column-gap: 12px; row-gap: 10px; }
+.insp-fields:has(> .mu-np-art) > * { grid-column: 1 / -1; }
+.insp-fields > .mu-np-art { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+.insp-fields > .mu-np-title { grid-column: 2; grid-row: 1; align-self: end; }
+.insp-fields > .mu-np-sub { grid-column: 2; grid-row: 2; align-self: start; margin-top: -8px; }
+.mu-np-art .pv { min-height: 0; background: none; box-shadow: none; border-radius: 8px; }
+.mu-np-art .pv img { width: 64px; height: 64px; max-height: none; object-fit: cover; border-radius: 8px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .15), 0 4px 12px rgb(0 0 0 / .14); }
+.insp-note.mu-np-title { font-size: var(--fs-md); font-weight: 600; color: var(--fg); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-note.mu-np-sub { font-size: var(--fs-xs); color: var(--fg-3); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.insp-note.mu-sel-name { font-size: var(--fs-sm); font-weight: 600; color: var(--fg); line-height: 1.3; }
+
+/* transport: previous · play/pause · next — the middle button carries the `play-pause` icon,
+   which shows pause through the button's `on` state (no inspector rebuild while playing) */
+.mu-transport .btnrow.icons { background: none; padding: 0; gap: 8px; justify-content: center; }
+.mu-transport .btnrow.icons .ib { flex: 0 0 auto; width: 44px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--fg); }
+.mu-transport .btnrow.icons .ib:hover { background: var(--hover); }
+.mu-transport .btnrow.icons .ib.primary, .mu-transport .btnrow.icons .ib.primary.on { width: 56px; background: var(--accent); color: var(--accent-fg); border-radius: 18px; }
+.mu-transport .btnrow.icons .ib.primary:hover { filter: brightness(1.08); }
+.mu-transport .ib > .ico { width: 20px; height: 20px; }

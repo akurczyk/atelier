@@ -1,0 +1,46 @@
+// Boot: apply settings, load the file system, build the shell. No windows open at start.
+import { apply as applySettings } from './core/settings.js';
+import { vfs } from './core/vfs.js';
+import { wm } from './core/wm.js';
+import { panel, getMenus } from './core/panel.js';
+import { dock } from './core/dock.js';
+import { launcher } from './core/launcher.js';
+import { overview } from './core/overview.js';
+import { hotcorners } from './core/hotcorners.js';
+import { matchShortcut, isEditable } from './core/util.js';
+import { isPopoverOpen } from './core/popover.js';
+
+applySettings();
+vfs.init();
+wm.init(document.getElementById('workspace'));
+panel.init(document.getElementById('panel'));
+dock.init(document.getElementById('dock'));
+launcher.init(document.getElementById('launcher'));
+overview.init();
+hotcorners.init();
+window.__atelierBooted = true; // the desktop starts empty: no windows are opened or restored
+
+// ---------------------------------------------------------------------------
+// Global keyboard: menu shortcuts of the active window (+ the Window menu).
+const NATIVE_IN_FIELDS = new Set(['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Shift+Z', 'Mod+ArrowUp', 'Mod+ArrowDown', 'Mod+Backspace']);
+document.addEventListener('keydown', e => {
+  if (launcher.isOpen() || overview.isOpen() || isPopoverOpen('menu')) return;
+  if (e.target.closest?.('.sheet') || e.defaultPrevented) return;
+  const win = wm.active();
+  if (win?.el.classList.contains('has-sheet')) return;
+  const editable = isEditable(e.target);
+  const inWindow = win && win.body.contains(e.target);
+  for (const m of getMenus(win)) {
+    for (const it of m.items) {
+      if (!it || !it.shortcut || it.native || it.disabled) continue;
+      if (!matchShortcut(e, it.shortcut)) continue;
+      const hasMod = /Mod|Ctrl|Alt/.test(it.shortcut);
+      if (editable && !hasMod) continue;                       // plain keys go to the field
+      if (editable && NATIVE_IN_FIELDS.has(it.shortcut) && !(inWindow && it.inEditable)) continue;
+      if (editable && !inWindow && !/Ctrl\+Alt|Alt\+W/.test(it.shortcut)) continue; // inspector fields keep their keys
+      e.preventDefault();
+      it.action?.();
+      return;
+    }
+  }
+});

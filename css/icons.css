@@ -1,0 +1,38 @@
+/* App icons & icon styling — owned by the icon work.
+   App icons are self-contained SVG tiles (js/core/appicons.js): a soft squircle with one
+   restrained colour per app and a flat white two-tone glyph. CSS only places them and adds
+   a whisper of depth (no gloss). */
+.appicon { display: inline-grid; place-items: center; flex: none; line-height: 0; }
+.appicon > svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 .5px .6px rgb(0 0 0 / .14)); }
+[data-theme="dark"] .appicon .appicon-rim { stroke: #fff; stroke-opacity: .1; }
+
+/* Title bar: icon reads at full colour on the active window, gently muted on the others */
+.win-app-icon .appicon > svg { filter: none; }
+.window:not(.active) .win-app-icon .appicon { opacity: .55; filter: saturate(.5); transition: opacity var(--dur), filter var(--dur); }
+
+/* Panel badge: the app tile itself is the badge */
+.app-badge.has-app { background: none; }
+.app-badge.has-app .appicon > svg { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .14)); }
+
+/* Dock: coloured app tiles; the two system buttons get a matching neutral tile */
+.dock-btn .appicon, .dock-sys > .ico { transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast); }
+.dock-btn:hover .appicon, .dock-sys:hover > .ico { transform: translateY(-1px) scale(1.06); }
+.dock-sys > .ico {
+  width: 42px; height: 42px; padding: 10px; box-sizing: border-box; border-radius: 11px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.dock-sys:hover > .ico { background: color-mix(in srgb, var(--fg) 11%, transparent); }
+.dock-mini .mini-app { background: none; box-shadow: none; right: -1px; bottom: -1px; }
+.dock-preview h4 .appicon { margin-right: 1px; }
+
+/* All Windows app filter: keep the colour, show the selection as an accent ring */
+.ov-app .appicon { opacity: .9; transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
+.ov-app:hover .appicon { opacity: 1; transform: scale(1.06); }
+.ov-app.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ov-app.on .appicon { opacity: 1; }
+
+/* `play-pause` line icon: shows play, or pause when its button is in the `on` state */
+.ico .i-pause { display: none; }
+.on > .ico .i-play { display: none; }
+.on > .ico .i-pause { display: inline; }

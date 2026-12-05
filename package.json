@@ -1,0 +1,13 @@
+{
+  "name": "document-oriented-gui",
+  "private": true,
+  "description": "Atelier — a document-centric desktop GUI prototype (vanilla ES modules, no build step).",
+  "type": "module",
+  "scripts": {
+    "serve": "python3 tools/serve.py 8000",
+    "shot": "node tools/shot.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.48.0"
+  }
+}
