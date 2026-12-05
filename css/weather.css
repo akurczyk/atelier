@@ -1,1 +1,39 @@
-/* Weather */
+/* Weather — a drawn sky, the next 24 hours, the week, a few detail tiles. */
+.wx { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-sunken); }
+.wx-scroll { flex: 1; min-height: 0; overflow: auto; user-select: none; -webkit-user-select: none; }
+.wx-hero { position: relative; height: 300px; overflow: hidden; }
+.wx-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wx-hero-tx { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; text-shadow: 0 1px 12px rgb(0 0 0 / .25); gap: 2px; }
+.wx-city { font: 500 var(--fs-xl) var(--font-display); }
+.wx-local { font-size: var(--fs-sm); opacity: .85; }
+.wx-temp { font: 200 92px/1 var(--font-display); margin: 4px 0 2px 26px; letter-spacing: -.02em; }
+.wx-cond { font: 500 var(--fs-lg) var(--font-display); }
+.wx-hl { font-size: var(--fs-sm); opacity: .9; white-space: pre; font-variant-numeric: tabular-nums; }
+.wx-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; margin-top: -34px; position: relative; }
+.wx-card { background: color-mix(in srgb, var(--bg-window) 88%, transparent); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--line), 0 4px 14px rgb(0 0 0 / .06); }
+.wx-h { display: flex; align-items: center; gap: 5px; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .06em; color: var(--fg-3); font-weight: 600; padding: 2px 2px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.wx-hours { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.wx-hour { flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.wx-hour.now .wx-hh { font-weight: 700; color: var(--fg); }
+.wx-hh { font-size: var(--fs-sm); color: var(--fg-2); }
+.wx-ht { font-weight: 600; }
+.wx-hr { font-size: var(--fs-2xs); color: #339af0; font-weight: 600; min-height: 1em; }
+.wx-hr.dim { color: var(--fg-3); }
+.wx-glyph { display: grid; place-items: center; }
+.wx-glyph svg { display: block; }
+.wx-days { display: flex; flex-direction: column; position: relative; outline: none; }
+.wx-day { display: grid; grid-template-columns: 64px 30px 38px 40px 1fr 40px; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; font-variant-numeric: tabular-nums; }
+.wx-day + .wx-day { border-top: 1px solid var(--line); }
+.wx-day.sel { border-top-color: transparent; }
+.wx-dn { font-weight: 600; }
+.wx-dr { font-size: var(--fs-2xs); color: #339af0; font-weight: 600; }
+.wx-dl { color: var(--fg-3); text-align: right; }
+.wx-dh { font-weight: 600; }
+.wx-bar { position: relative; height: 5px; border-radius: 3px; background: var(--field); }
+.wx-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #4dabf7, #ffd43b 55%, #ff922b); }
+.wx-bar b { position: absolute; top: -2px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px var(--bg-window), 0 1px 3px rgb(0 0 0 / .3); }
+.wx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.wx-tile { background: color-mix(in srgb, var(--bg-window) 88%, transparent); border-radius: 14px; padding: 10px 12px 12px; box-shadow: 0 0 0 .5px var(--line), 0 4px 14px rgb(0 0 0 / .06); }
+.wx-tile .wx-h { border: 0; padding-bottom: 2px; margin: 0; }
+.wx-tv { font: 400 var(--fs-xl) var(--font-display); font-variant-numeric: tabular-nums; }
+.wx-ts { font-size: var(--fs-sm); color: var(--fg-2); }

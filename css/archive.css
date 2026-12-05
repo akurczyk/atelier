@@ -1,1 +1,27 @@
-/* Archive Utility */
+/* Archive Utility — the drop target, the archive's header and its table of contents. */
+.ar { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-window); }
+.ar-content { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; user-select: none; -webkit-user-select: none; }
+.ar.working { cursor: progress; }
+.ar-drop { height: 100%; min-height: 260px; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; color: var(--fg-3); padding: 30px; margin: 18px; border: 2px dashed var(--line-strong); border-radius: 18px; box-sizing: border-box; height: calc(100% - 36px); transition: border-color var(--dur), background var(--dur); }
+.ar-drop-ic { width: 84px; height: 84px; border-radius: 22px; display: grid; place-items: center; color: #5c7cfa; background: color-mix(in srgb, #5c7cfa 12%, transparent); margin-bottom: 6px; }
+.ar-drop-t { font: 500 var(--fs-lg) var(--font-display); color: var(--fg-2); }
+.ar-drop small { max-width: 320px; font-size: var(--fs-sm); }
+.win-body.drop-ok .ar-drop, .dnd-over .ar-drop { border-color: #5c7cfa; background: color-mix(in srgb, #5c7cfa 7%, transparent); }
+.ar-head { display: flex; align-items: center; gap: 14px; padding: 18px 20px 14px; }
+.ar-badge { width: 52px; height: 52px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(#748ffc, #5c7cfa); box-shadow: 0 4px 12px color-mix(in srgb, #5c7cfa 35%, transparent); }
+.ar-head-tx { min-width: 0; }
+.ar-title { font: 600 var(--fs-xl) var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-sub { color: var(--fg-3); font-size: var(--fs-sm); }
+.ar-table { padding: 0 12px 16px; }
+.ar-th, .ar-row { display: grid; grid-template-columns: 1fr 84px 64px 110px; gap: 10px; align-items: center; padding: 5px 10px; }
+.ar-th { position: sticky; top: 0; z-index: 1; font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .06em; color: var(--fg-3); font-weight: 600; border-bottom: 1px solid var(--line); background: var(--bg-window); }
+.ar-row { border-radius: 8px; font-size: var(--fs-sm); }
+.ar-row:nth-child(odd of .ar-row) { background: var(--bg-sunken); }
+.ar-row.sel { background: var(--accent-soft); }
+.ar-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ar-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-name .ico { flex: none; color: var(--fg-3); }
+.ar-row.dir .ar-name .ico { color: #5c7cfa; }
+.ar-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.ar-date { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.ar-none { padding: 30px; text-align: center; color: var(--fg-3); }

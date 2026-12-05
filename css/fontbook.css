@@ -1,1 +1,35 @@
-/* Font Book */
+/* Font Book — a grid of specimens; one font's specimen page. */
+.fb { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-window); }
+.fb-content { flex: 1; min-height: 0; overflow: auto; position: relative; outline: none; user-select: none; -webkit-user-select: none; }
+.fb-empty { height: 100%; min-height: 260px; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--fg-3); font-size: var(--fs-lg); }
+.fb-empty small { font-size: var(--fs-sm); }
+.fb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; padding: 18px; }
+.fb-card { padding: 14px 14px 12px; border: 1px solid var(--line); background: var(--bg-window); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fb-card.sel { border-color: transparent; }
+.fb-aa { font-size: 54px; line-height: 1.1; color: var(--fg); }
+.fb-line { font-size: var(--fs-md); color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 8px; }
+.fb-cn { font-weight: 600; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-cs { font-size: var(--fs-2xs); color: var(--fg-3); }
+.fb-card.missing .fb-cn::after { content: " ·  fallback"; color: var(--fg-3); font-weight: 400; }
+
+.fb-spec { padding: 28px 34px 40px; user-select: text; -webkit-user-select: text; }
+.fb-spec-head { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 8px; }
+.fb-spec-name { font-size: 56px; line-height: 1.1; }
+.fb-spec-meta { color: var(--fg-3); font-size: var(--fs-sm); margin-top: 6px; }
+.fb-warn { color: #e8590c; }
+.fb-block { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.fb-h { font: 600 var(--fs-2xs) var(--font); text-transform: uppercase; letter-spacing: .06em; color: var(--fg-3); margin-bottom: 10px; }
+.fb-sample-text { outline: none; line-height: 1.25; overflow-wrap: anywhere; border-radius: 6px; padding: 2px 4px; margin: 0 -4px; transition: background var(--dur-fast); }
+.fb-sample-text:focus { background: var(--accent-softer); }
+.fb-ramp { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; overflow: hidden; line-height: 1.35; }
+.fb-ramp-s { flex: none; width: 24px; text-align: right; font: 400 var(--fs-2xs) var(--font); color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.fb-styles { display: flex; flex-wrap: wrap; gap: 10px; }
+.fb-style { width: 96px; padding: 10px; border-radius: 10px; background: var(--bg-sunken); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fb-style span { font-size: 38px; line-height: 1.1; }
+.fb-style small { font: 400 var(--fs-2xs) var(--font); color: var(--fg-3); text-align: center; }
+.fb-sub { font: 400 var(--fs-sm) var(--font); color: var(--fg-2); margin: 10px 0 6px; }
+.fb-chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+.fb-glyph { aspect-ratio: 1; border: 0; border-radius: 8px; background: var(--bg-sunken); color: var(--fg); font: inherit; font-size: 22px; cursor: pointer; transition: background var(--dur-fast), transform var(--dur-fast); }
+.fb-glyph:hover { background: var(--field-hover); }
+.fb-glyph.on { background: var(--accent); color: var(--accent-fg); transform: scale(1.06); }
+.fb-gprev .pv-text { font-size: 64px; text-align: center; line-height: 1.2; }

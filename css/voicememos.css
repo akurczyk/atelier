@@ -1,1 +1,19 @@
-/* Voice Memos */
+/* Voice Memos — one memo per window: its name, the waveform big, the time. */
+.vm { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-window); outline: none; position: relative; --vm-red: #e03131; --vm-dim: #ced4da; }
+[data-theme="dark"] .vm { --vm-red: #ff6b6b; --vm-dim: #4a4d55; }
+.vm-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 26px 30px 22px; gap: 4px; }
+.vm-name { font: 600 var(--fs-xl) var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-sub { color: var(--fg-3); font-size: var(--fs-sm); min-height: 1.2em; }
+.vm-wave-wrap { flex: 1; min-height: 80px; position: relative; margin: 16px 0 10px; }
+.vm-wave { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
+.vm-time { text-align: center; font: 300 var(--fs-2xl) var(--font-display); font-variant-numeric: tabular-nums; white-space: pre; }
+.vm-msg { display: none; }
+.vm.empty .vm-stage { display: none; }
+.vm.empty .vm-msg { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--fg-3); font-size: var(--fs-lg); text-align: center; padding: 30px; max-width: 460px; margin: 0 auto; }
+.vm-msg small { font-size: var(--fs-sm); }
+.vm.recording .vm-stage { display: flex; }
+.vm.recording .vm-msg { display: none; }
+.vm.recording .vm-name::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 10px; border-radius: 50%; background: var(--vm-red); vertical-align: middle; animation: vm-pulse 1.2s ease-in-out infinite; }
+.vm.recording .vm-wave { cursor: default; }
+@keyframes vm-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .vm.recording .vm-name::before { animation: none; } }

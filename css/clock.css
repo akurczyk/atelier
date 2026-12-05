@@ -1,1 +1,82 @@
-/* Clock */
+/* Clock — world clock faces, alarms, timers, stopwatch. Also the shared selection band and
+   selected-item look of the utility apps (js/apps/lib/clock-selection.js). */
+.sel-band { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; }
+
+.ck { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-window); }
+.ck-content { flex: 1; min-height: 0; overflow: auto; position: relative; padding: 22px; outline: none; user-select: none; -webkit-user-select: none; }
+.ck-sub { color: var(--fg-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.ck-name { font-weight: 600; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-item { border-radius: 14px; transition: background var(--dur-fast), box-shadow var(--dur-fast); cursor: default; }
+.ck-item:hover { background: var(--hover); }
+.ck-item.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.ck-empty { height: 100%; min-height: 260px; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--fg-3); font-size: var(--fs-lg); text-align: center; }
+.ck-empty small { font-size: var(--fs-sm); }
+
+/* analog face */
+.ck-face { display: block; width: 100%; height: 100%; }
+.ck-dial { fill: #f8f9fa; stroke: rgb(0 0 0 / .08); stroke-width: .8; transition: fill var(--dur-slow); }
+.ck-ticks line { stroke: #343a40; stroke-linecap: round; }
+.ck-ticks .maj { stroke-width: 1.6; }
+.ck-ticks .min { stroke-width: .6; opacity: .45; }
+.ck-nums text { font: 600 11px var(--font-display); fill: #343a40; }
+.ck-hand line { stroke-linecap: round; stroke: #212529; }
+.ck-hand.sc line { stroke: #f76707; }
+.ck-pin { fill: #f76707; stroke: #fff; stroke-width: .8; }
+.ck-city.night .ck-dial, [data-theme="dark"] .ck-face.sw .ck-dial { fill: #25262b; stroke: rgb(255 255 255 / .1); }
+.ck-city.night .ck-ticks line, .ck-city.night .ck-nums text, [data-theme="dark"] .ck-face.sw .ck-ticks line, [data-theme="dark"] .ck-face.sw .ck-nums text { stroke: #e9ecef; fill: #e9ecef; }
+.ck-city.night .ck-nums text, [data-theme="dark"] .ck-face.sw .ck-nums text { stroke: none; }
+.ck-city.night .ck-hand line, [data-theme="dark"] .ck-face.sw .ck-hand line { stroke: #f1f3f5; }
+.ck-city.night .ck-hand.sc line, [data-theme="dark"] .ck-face.sw .ck-hand.sc line { stroke: #ff922b; }
+
+/* world */
+.ck-grid { display: grid; gap: 14px; }
+.ck-grid.world { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.ck-city { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 16px 10px 14px; text-align: center; }
+.ck-face-wrap { width: 128px; height: 128px; margin-bottom: 8px; border-radius: 50%; box-shadow: 0 2px 8px rgb(0 0 0 / .1), 0 10px 24px rgb(0 0 0 / .08); }
+.ck-city .ck-name { max-width: 100%; }
+.ck-digital { font: 300 var(--fs-xl) var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ck-city.local .ck-name { color: var(--accent); }
+
+/* alarms */
+.ck-list { display: flex; flex-direction: column; gap: 4px; max-width: 720px; margin: 0 auto; }
+.ck-alarm { display: flex; align-items: center; gap: 18px; padding: 12px 18px; border-bottom: 1px solid var(--line); border-radius: 12px; }
+.ck-alarm-time { font: 200 44px/1 var(--font-display); font-variant-numeric: tabular-nums; min-width: 150px; letter-spacing: -.01em; }
+.ck-alarm-tx { flex: 1; min-width: 0; }
+.ck-alarm.off .ck-alarm-time, .ck-alarm.off .ck-name { color: var(--fg-3); }
+
+/* timers */
+.ck-grid.timers { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.ck-timer { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 12px 14px; }
+.ck-ring-wrap { position: relative; width: 150px; height: 150px; }
+.ck-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ck-ring-bg { fill: none; stroke: var(--line-strong); stroke-width: 5; }
+.ck-ring-fg { fill: none; stroke: #f76707; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+.ck-timer[data-state="idle"] .ck-ring-fg { stroke: var(--fg-3); }
+.ck-timer[data-state="paused"] .ck-ring-fg { stroke: #fab005; }
+.ck-ring-tx { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ck-left { font: 300 30px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.ck-timer-btns { display: flex; gap: 10px; }
+.ck-round { width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--field); color: var(--fg); cursor: pointer; transition: background var(--dur-fast), transform var(--dur-fast); }
+.ck-round:hover { background: var(--field-hover); }
+.ck-round:active { transform: scale(.94); }
+.ck-round.play { background: color-mix(in srgb, #f76707 18%, transparent); color: #e8590c; }
+.ck-timer[data-state="running"] .ck-round.play { background: color-mix(in srgb, #fab005 22%, transparent); color: #e67700; }
+
+/* stopwatch */
+.ck-sw { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 6px; }
+.ck-sw-face { width: min(300px, 46vh); aspect-ratio: 1; border-radius: 50%; cursor: pointer; box-shadow: 0 2px 10px rgb(0 0 0 / .1), 0 16px 36px rgb(0 0 0 / .1); }
+.ck-sw-digital { font: 200 48px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.ck-laps { width: min(420px, 100%); display: flex; flex-direction: column; }
+.ck-lap { display: grid; grid-template-columns: 1fr auto 90px; gap: 12px; padding: 7px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.ck-lap span:last-child { text-align: right; }
+.ck-lap.cur { color: var(--accent); }
+.ck-hint { margin-top: 6px; }
+
+/* sheets */
+.ck-sheet { display: flex; flex-direction: column; gap: 10px; }
+.ck-sheet input[type="time"] { font-size: 22px; padding: 6px 10px; align-self: flex-start; }
+.ck-days { display: flex; gap: 4px; }
+.ck-day { flex: 1; height: 30px; border: 0; border-radius: var(--r-sm); background: var(--field); color: var(--fg-2); font-weight: 600; cursor: pointer; }
+.ck-day.on { background: var(--accent); color: var(--accent-fg); }
+
+@media (prefers-reduced-motion: reduce) { .ck-ring-fg { transition: none; } }
