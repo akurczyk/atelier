@@ -14,6 +14,7 @@ export const defaults = {
   screenRadius: 20,
   dwell: 150,              // hot corner dwell (ms)
   motion: true,
+  reduceTransparency: false, // opaque materials, no blur (a11y.js sets <html data-transparency>)
   welcomeAtStartup: true, // open the welcome document (Atelier.pdf) in Preview on load
 };
 

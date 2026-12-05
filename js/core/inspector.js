@@ -55,15 +55,17 @@ export function renderForm(host, desc, key = '') {
   host._fields = fields;
   const frag = document.createDocumentFragment();
   if (desc.empty) frag.append(h('div', { class: 'insp-empty' }, desc.empty));
-  (desc.sections || []).forEach(s => {
+  (desc.sections || []).forEach((s, si) => {
     if (!s) return;
-    const sec = h('section', { class: 'insp-section', dataset: { title: s.title || '' } });
+    // each titled section is a labelled region (a landmark for screen readers) with a heading
+    const hid = s.title ? `insp-${key || 'k'}-${si}`.replace(/[^\w-]/g, '') : null;
+    const sec = h('section', { class: 'insp-section', dataset: { title: s.title || '' }, 'aria-labelledby': hid });
     if (s.title && s.collapsed) {
       const k = (desc.scope || key) + '/' + s.title;
       const isOpen = !!openState[k];
       sec.classList.add('collapsible');
       sec.classList.toggle('open', isOpen);
-      const head = h('button', { class: 'insp-sh insp-disclosure', 'aria-expanded': String(isOpen) }, icon('chevron-right', 13, 2.2), h('span', null, s.title));
+      const head = h('button', { class: 'insp-sh insp-disclosure', 'aria-expanded': String(isOpen), 'aria-controls': hid + '-f' }, icon('chevron-right', 13, 2.2), h('span', { id: hid }, s.title));
       head.addEventListener('mousedown', e => e.preventDefault());
       head.addEventListener('click', () => {
         const now = !sec.classList.contains('open');
@@ -72,12 +74,12 @@ export function renderForm(host, desc, key = '') {
         openState[k] = now;
         save('inspector-open', openState);
       });
-      sec.append(head);
+      sec.append(h('div', { role: 'heading', 'aria-level': '2', class: 'insp-hwrap' }, head));
     } else if (s.title) {
-      sec.append(h('header', { class: 'insp-sh' }, h('span', null, s.title),
-        s.action ? h('button', { title: s.action.title || '', onclick: () => s.action.action() }, icon(s.action.icon || 'plus', 15)) : null));
+      sec.append(h('header', { class: 'insp-sh' }, h('h2', { id: hid, class: 'insp-h' }, s.title),
+        s.action ? h('button', { title: s.action.title || '', 'aria-label': s.action.title || 'Add', onclick: () => s.action.action() }, icon(s.action.icon || 'plus', 15)) : null));
     }
-    const box = h('div', { class: 'insp-fields' });
+    const box = h('div', { class: 'insp-fields', id: hid ? hid + '-f' : null });
     (s.fields || []).forEach((f, i) => {
       if (!f) return;
       const b = build(f);
@@ -113,8 +115,16 @@ function update(host, desc) {
 }
 
 const label = (txt, extra) => (txt ? h('label', { class: 'insp-label' }, txt, extra || null) : null);
-const row = (f, control) => h('div', { class: 'insp-row' }, label(f.label), control);
-const stack = (f, control) => h('div', { class: 'insp-stack' }, f.label ? label(f.label) : null, control);
+/** The visible label also names the control for assistive tech. */
+function named(f, control) {
+  if (!f.label || !control) return control;
+  const c = control.matches?.('input, select, textarea, [role=switch]') ? control : control.querySelector?.('input, select, textarea');
+  if (c && !c.hasAttribute('aria-label')) c.setAttribute('aria-label', f.label);
+  else if (!c && control.matches?.('.seg, .btnrow, .tags, .color-row, .gallery') && !control.hasAttribute('aria-label')) { control.setAttribute('role', 'group'); control.setAttribute('aria-label', f.label); }
+  return control;
+}
+const row = (f, control) => h('div', { class: 'insp-row' }, label(f.label), named(f, control));
+const stack = (f, control) => h('div', { class: 'insp-stack' }, f.label ? label(f.label) : null, named(f, control));
 
 function build(f) {
   const b = { def: f };
@@ -178,10 +188,10 @@ function build(f) {
     }
     case 'color': {
       const swatches = f.swatches || SWATCHES;
-      const custom = h('input', { type: 'color', value: toHex(f.value) });
+      const custom = h('input', { type: 'color', value: toHex(f.value), 'aria-label': 'Custom color' });
       const customWrap = h('span', { class: 'color-custom', title: 'Custom color' }, custom);
       const sw = swatches.map(c => {
-        const s = h('button', { class: 'swatch', style: { '--c': c }, title: c, onclick: () => { call('onChange', c); mark(c); } });
+        const s = h('button', { class: 'swatch', style: { '--c': c }, title: c, 'aria-label': 'Color ' + c, onclick: () => { call('onChange', c); mark(c); } });
         keepFocusOnClick(s);
         return s;
       });
@@ -222,7 +232,7 @@ function build(f) {
     }
     case 'segmented': {
       const btns = (f.options || []).map(o => {
-        const bt = h('button', { title: o.title || o.label || '', 'aria-pressed': 'false' }, o.icon ? icon(o.icon, 16) : null, o.icon && !f.iconsOnly ? o.label : (!o.icon ? o.label : null));
+        const bt = h('button', { title: o.title || o.label || '', 'aria-label': o.title || o.label || null, 'aria-pressed': 'false' }, o.icon ? icon(o.icon, 16) : null, o.icon && !f.iconsOnly ? o.label : (!o.icon ? o.label : null));
         keepFocusOnClick(bt);
         bt.addEventListener('click', () => { mark(o.value); call('onChange', o.value); });
         return bt;
@@ -236,7 +246,7 @@ function build(f) {
     case 'buttons': {
       const iconsOnly = (f.buttons || []).every(x => x.icon && !x.label);
       const btns = (f.buttons || []).map((x, i) => {
-        const bt = h('button', { class: 'ib' + (x.primary ? ' primary' : '') + (x.danger ? ' danger' : ''), title: x.title || x.label || '', disabled: !!x.disabled },
+        const bt = h('button', { class: 'ib' + (x.primary ? ' primary' : '') + (x.danger ? ' danger' : ''), title: x.title || x.label || '', 'aria-label': !x.label ? (x.title || null) : null, disabled: !!x.disabled },
           x.icon ? icon(x.icon, 16) : null, x.label || null);
         keepFocusOnClick(bt);
         bt.addEventListener('click', () => b.def.buttons[i]?.action?.());
@@ -259,11 +269,12 @@ function build(f) {
         const lead = it.avatar ? avatar(it.avatar, f.avatarSize || 26) : it.color ? h('span', { class: 'dot', style: { '--gc': it.color, width: '10px', height: '10px' } }) : it.icon ? icon(it.icon, 16) : null;
         const badge = h('span', { class: 'li-badge' });
         const acts = (it.actions || []).map((a, ai) => {
-          const s = h('span', { title: a.title || '', role: 'button' }, icon(a.icon, 14));
+          const s = h('span', { title: a.title || '', role: 'button', tabindex: '-1', 'aria-label': a.title || a.icon }, icon(a.icon, 14));
           s.addEventListener('click', e => { e.stopPropagation(); b.def.items[i]?.actions?.[ai]?.action?.(); });
+          s.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); s.click(); } });
           return s;
         });
-        const el = h('button', { class: 'li' + (it.avatar ? ' has-av' : '') },
+        const el = h('button', { class: 'li' + (it.avatar ? ' has-av' : ''), role: 'option', 'aria-selected': 'false', tabindex: i === 0 ? '0' : '-1', 'aria-label': [it.label, it.sub].filter(Boolean).join(', ') },
           lead ? h('span', { class: 'li-ic' }, lead) : null,
           h('span', { class: 'li-tx' },
             h('span', { class: 'li-lb', style: it.labelStyle || null }, it.label),
@@ -299,15 +310,41 @@ function build(f) {
         return el;
       });
       const mark = d => els.forEach((el, i) => {
+        if (i === 0 && !els.some(x => x === document.activeElement)) {
+          // the Tab stop follows the (first) active item
+          const a = Math.max(0, d.items.findIndex(x => x?.active));
+          els.forEach((x, k) => { x.tabIndex = k === a ? 0 : -1; });
+        }
         const it = d.items[i] || {};
         el.classList.toggle('on', !!it.active);
+        el.setAttribute('aria-selected', String(!!it.active));
+
         el.classList.toggle('strong', !!it.strong);
         const bd = el.querySelector('.li-badge');
         bd.textContent = it.badge ?? '';
         bd.hidden = it.badge == null || it.badge === '' || it.badge === 0;
       });
       mark(f);
-      const box = h('div', { class: 'ilist', style: f.maxRows ? { maxHeight: f.maxRows * 34 + 'px', overflowY: 'auto', overscrollBehavior: 'contain' } : null }, els.length ? els : h('div', { class: 'ilist-empty' }, f.empty || 'Nothing here'));
+      // one Tab stop per list; arrows move between items (roving tabindex), Home/End, Shift+F10 = menu
+      const box = h('div', { class: 'ilist', role: 'listbox', 'aria-label': f.label || f.ariaLabel || 'List', 'aria-multiselectable': f.multi ? 'true' : null, style: f.maxRows ? { maxHeight: f.maxRows * 34 + 'px', overflowY: 'auto', overscrollBehavior: 'contain' } : null }, els.length ? els : h('div', { class: 'ilist-empty' }, f.empty || 'Nothing here'));
+      box.addEventListener('keydown', e => {
+        const i = els.indexOf(e.target.closest?.('.li'));
+        if (i < 0) return;
+        const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: els.length - 1 }[e.key];
+        if (to != null) {
+          e.preventDefault();
+          const n = Math.max(0, Math.min(els.length - 1, to));
+          els.forEach(x => { x.tabIndex = -1; });
+          els[n].tabIndex = 0;
+          els[n].focus();
+          els[n].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'ArrowRight' && els[i].querySelector('.li-acts [role=button]')) {
+          e.preventDefault(); els[i].querySelector('.li-acts [role=button]').focus();
+        }
+      });
+      box.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft' && e.target.closest?.('.li-acts')) { e.preventDefault(); e.target.closest('.li').focus(); }
+      }, true);
       b.el = stack(f, box);
       b.update = mark;
       break;
@@ -336,7 +373,7 @@ function build(f) {
     case 'tags': {
       const opts = f.options || [];
       const dots = opts.map(o => {
-        const d = h('button', { class: 'tag-dot', style: { '--c': o.color }, title: o.name }, icon('check', 13, 3));
+        const d = h('button', { class: 'tag-dot', style: { '--c': o.color }, title: o.name, 'aria-label': o.name, 'aria-pressed': 'false' }, icon('check', 13, 3));
         keepFocusOnClick(d);
         d.addEventListener('click', () => {
           const cur = new Set(b.def.value || []);
@@ -345,7 +382,7 @@ function build(f) {
         });
         return d;
       });
-      const mark = d => dots.forEach((el, i) => el.classList.toggle('on', (d.value || []).includes(opts[i].id)));
+      const mark = d => dots.forEach((el, i) => { const on = (d.value || []).includes(opts[i].id); el.classList.toggle('on', on); el.setAttribute('aria-pressed', String(on)); });
       mark(f);
       b.el = stack(f, h('div', { class: 'tags' }, dots));
       b.update = mark;
@@ -353,12 +390,12 @@ function build(f) {
     }
     case 'gallery': {
       const items = (f.options || []).map(o => {
-        const el = h('button', { class: 'gal-item', title: o.label }, h('div', { class: 'gal-sw', style: { background: o.css } }), o.label);
+        const el = h('button', { class: 'gal-item', title: o.label, 'aria-pressed': 'false' }, h('div', { class: 'gal-sw', style: { background: o.css } }), o.label);
         keepFocusOnClick(el);
         el.addEventListener('click', () => { mark(o.value); call('onChange', o.value); });
         return el;
       });
-      const mark = v => items.forEach((el, i) => el.classList.toggle('on', f.options[i].value === v));
+      const mark = v => items.forEach((el, i) => { const on = f.options[i].value === v; el.classList.toggle('on', on); el.setAttribute('aria-pressed', String(on)); });
       mark(f.value);
       b.el = stack(f, h('div', { class: 'gallery' }, items));
       b.update = d => {

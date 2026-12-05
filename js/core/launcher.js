@@ -34,12 +34,12 @@ const SETTINGS = [
 export const launcher = {
   init(root) {
     el = root;
-    input = h('input', { type: 'text', placeholder: 'Search apps, windows, files, settings — or calculate', spellcheck: false, 'aria-label': 'Launcher search', autocomplete: 'off' });
-    results = h('div', { class: 'l-results', role: 'listbox' });
-    grid = h('div', { class: 'l-grid', role: 'listbox', 'aria-label': 'Applications' });
+    input = h('input', { type: 'text', placeholder: 'Search apps, windows, files, settings — or calculate', spellcheck: false, 'aria-label': 'Launcher search', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'true', 'aria-autocomplete': 'list' });
+    results = h('div', { class: 'l-results', role: 'listbox', id: 'l-results', 'aria-label': 'Results' });
+    grid = h('div', { class: 'l-grid', role: 'listbox', id: 'l-grid', 'aria-label': 'Applications' });
     body = h('div', { class: 'l-body' }, grid, results);
     chip = h('div', { class: 'l-chip' });
-    const card = h('div', { class: 'l-card', role: 'dialog', 'aria-label': 'Launcher' },
+    const card = h('div', { class: 'l-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Launcher' },
       h('div', { class: 'l-search' }, icon('search', 22), input),
       chip, body);
     // Keep the caret in the search field no matter where the card is clicked.
@@ -249,6 +249,8 @@ function markSel(scroll) {
     const on = +r.dataset.i === sel;
     r.classList.toggle('sel', on);
     r.setAttribute('aria-selected', String(on));
+    r.id ||= 'l-opt-' + r.dataset.i;
+    if (on) { input.setAttribute('aria-activedescendant', r.id); input.setAttribute('aria-controls', (mode === 'grid' ? grid : results).id); }
     if (on && scroll) r.scrollIntoView({ block: 'nearest' });
   });
 }

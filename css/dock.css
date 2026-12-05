@@ -64,3 +64,6 @@ body.dk-dragging .dnd-ghost .gl { display: none; }
   from { transform: rotate(var(--a)) translateY(0) scale(.6); opacity: .9; }
   to { transform: rotate(var(--a)) translateY(-30px) scale(1.3); opacity: 0; }
 }
+
+/* Keyboard focus in the Dock: a ring around the tile, not the browser default. */
+#dock .dock-btn:focus-visible, #dock .dock-mini:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }

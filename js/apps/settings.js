@@ -61,6 +61,7 @@ class Settings {
         { type: 'color', id: 'accent', label: 'Accent color', value: s.accent, swatches: ACCENTS, onChange: set('accent') },
         { type: 'slider', id: 'fs', label: 'Text size', min: 13, max: 19, value: s.fontSize, default: defaults.fontSize, unit: ' px', onInput: set('fontSize') },
         { type: 'toggle', id: 'motion', label: 'Animations', value: s.motion, onChange: set('motion') },
+        { type: 'toggle', id: 'rtrans', label: 'Reduce transparency', value: !!s.reduceTransparency, onChange: set('reduceTransparency') },
         { type: 'note', text: 'Animations also turn off automatically when the system asks for reduced motion.' },
       ] },
       { title: 'Wallpaper', fields: [

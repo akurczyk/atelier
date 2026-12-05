@@ -221,3 +221,11 @@ input[type=number]::-webkit-inner-spin-button { opacity: .5; }
 .prog-bar { display: block; height: 6px; border-radius: 3px; background: var(--line-strong); overflow: hidden; }
 .prog-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width var(--dur-slow) var(--ease-out); }
 .prog-bar.done i { background: var(--success); }
+
+/* Accessibility: section headings are real headings (h2) styled as the small caps label. */
+.insp-h { margin: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
+.insp-hwrap { display: block; }
+.ilist .li:focus-visible, .insp-sh button:focus-visible, .insp-disclosure:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--r-sm); }
+.li-acts [role=button]:focus-visible { outline: var(--focus-ring); outline-offset: 1px; border-radius: 4px; }
+.tag-dot:focus-visible, .swatch:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.tag-dot.some .ico { opacity: 1; }

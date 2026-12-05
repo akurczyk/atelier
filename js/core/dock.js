@@ -44,9 +44,34 @@ export const dock = {
     ['wm:focus', 'wm:title'].forEach(t => bus.on(t, r));
     initEditing();
     watchLauncher();
+    initKeyboard();
     render();
   },
 };
+
+// ---------------------------------------------------------------------------
+// Keyboard: the Dock is a vertical toolbar. Arrows move between its buttons, Home/End jump,
+// Enter/Space open (native button), Shift+F10 or the Menu key opens a tile's menu.
+function initKeyboard() {
+  dockEl.setAttribute('role', 'toolbar');
+  dockEl.setAttribute('aria-orientation', 'vertical');
+  dockEl.addEventListener('keydown', e => {
+    const all = [...dockEl.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled);
+    const i = all.indexOf(document.activeElement);
+    if (i < 0) return;
+    const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to != null) { e.preventDefault(); all[(to + all.length) % all.length].focus(); return; }
+    const b = all[i];
+    if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+      e.preventDefault(); e.stopPropagation();
+      if (b.dataset.app) appMenu(b, b.dataset.app, { keyboard: true });
+      else if (b.dataset.win) { const w = wm.get(b.dataset.win); if (w) showMenu(b, [{ header: w.title }, { label: 'Restore', icon: 'restore', action: () => wm.unminimize(w.id) }, { label: 'Close Window', icon: 'x', action: () => wm.close(w.id) }], { placement: 'left', keyboard: true }); }
+    }
+  });
+  // keyboard focus shows the same preview as hovering
+  dockEl.addEventListener('focusin', e => { const b = e.target.closest?.('.dock-app'); if (b && b.matches(':focus-visible')) b.dispatchEvent(new PointerEvent('pointerenter')); });
+  dockEl.addEventListener('focusout', e => { const b = e.target.closest?.('.dock-app'); if (b) b.dispatchEvent(new PointerEvent('pointerleave')); });
+}
 
 function sysButton(ic, label, action) {
   const b = h('button', { class: 'dock-btn dock-sys', title: label, 'aria-label': label }, icon(ic, 22));
@@ -111,6 +136,7 @@ function render() {
   }
   for (const [id, b] of tiles) {
     b.classList.toggle('running', running.includes(id));
+    b.setAttribute('aria-label', apps[id].name + (active?.appId === id ? ', active' : running.includes(id) ? ', running' : ''));
     b.classList.toggle('active', active?.appId === id);
   }
 
@@ -151,7 +177,7 @@ function newWindow(id) { wm.open(id, id === 'files' ? { id: 'root' } : {}); }
 // ---------------------------------------------------------------------------
 // Right-click menu: its windows · New Window · Keep in Dock / Remove from Dock
 
-function appMenu(anchor, id) {
+function appMenu(anchor, id, opts = {}) {
   clearTimeout(hoverT);
   const app = apps[id];
   const wins = wm.list().filter(w => w.appId === id).sort((a, b) => b.z - a.z);
@@ -167,7 +193,7 @@ function appMenu(anchor, id) {
   items.push(pins.has(id)
     ? { label: 'Remove from Dock', icon: 'x', action: () => pins.remove(id) }
     : { label: 'Keep in Dock', icon: 'bookmark', action: () => pins.add(id) });
-  showMenu(anchor, items, { placement: 'left' });
+  showMenu(anchor, items, { placement: 'left', ...opts });
 }
 
 // ---------------------------------------------------------------------------

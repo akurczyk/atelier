@@ -106,3 +106,27 @@
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; --dur-ov: 0ms; }
 }
+
+/* Reduce transparency (Settings, or the system preference): opaque materials, no blur. */
+[data-transparency="off"] { --panel-alpha: 1; --blur: none; }
+@media (prefers-reduced-transparency: reduce) { :root { --panel-alpha: 1; --blur: none; } }
+
+/* Increased contrast (system preference): stronger text, lines and focus rings, opaque materials. */
+:root { --focus-ring: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); }
+@media (prefers-contrast: more) {
+  :root { --panel-alpha: 1; --blur: none; --focus-ring: 3px solid var(--accent); }
+  [data-theme="light"] {
+    --fg: #000; --fg-2: #2b2b30; --fg-3: #4a4a52;
+    --line: rgb(0 0 0 / .28); --line-strong: rgb(0 0 0 / .45);
+    --field: rgb(0 0 0 / .09); --field-hover: rgb(0 0 0 / .14); --hover: rgb(0 0 0 / .1);
+    --shadow-panel: 0 0 0 1px rgb(0 0 0 / .5), 0 8px 30px rgb(0 0 0 / .12);
+    --shadow-pop: 0 0 0 1px rgb(0 0 0 / .6), 0 12px 32px rgb(0 0 0 / .2);
+  }
+  [data-theme="dark"] {
+    --fg: #fff; --fg-2: #dcdce2; --fg-3: #b4b4bd;
+    --line: rgb(255 255 255 / .3); --line-strong: rgb(255 255 255 / .5);
+    --field: rgb(255 255 255 / .12); --field-hover: rgb(255 255 255 / .18); --hover: rgb(255 255 255 / .12);
+    --shadow-panel: 0 0 0 1px rgb(255 255 255 / .45), 0 8px 30px rgb(0 0 0 / .4);
+    --shadow-pop: 0 0 0 1px rgb(255 255 255 / .55), 0 12px 32px rgb(0 0 0 / .5);
+  }
+}

@@ -52,14 +52,49 @@ function close(focusId) {
   }
   wm.workspace().removeEventListener('pointerdown', onPointerDown, true);
   window.removeEventListener('keydown', onKey, true);
+  kbId = null;
+  for (const w of wm.list()) w.el.classList.remove('ov-kb');
   unsub.forEach(u => u());
   setTimeout(() => { if (!isOpen) layer.replaceChildren(); }, 320);
   // a drag in progress continues against the normal desktop
   setTimeout(refreshDropTarget, 30);
 }
 
+// Keyboard: arrows move a highlight between the thumbnails (spatially), Enter/Space goes there.
+let kbId = null;
 function onKey(e) {
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+  if (e.target.closest?.('.cf-bar')) return; // the colour filter has its own keys
+  const ids = [...slots.keys()];
+  if (!ids.length) return;
+  if ((e.key === 'Enter' || e.key === ' ') && kbId && slots.has(kbId)) { e.preventDefault(); e.stopPropagation(); close(kbId); return; }
+  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], Tab: [e.shiftKey ? -1 : 1, 0] };
+  const d = dirs[e.key];
+  if (!d) return;
+  e.preventDefault(); e.stopPropagation();
+  const cur = slots.get(kbId) ? kbId : (wm.active() && slots.has(wm.active().id) ? wm.active().id : null);
+  let next;
+  if (!cur) next = ids[0];
+  else if (e.key === 'Tab') next = ids[(ids.indexOf(cur) + d[0] + ids.length) % ids.length];
+  else {
+    const c = slots.get(cur), cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    let best = Infinity;
+    for (const id of ids) {
+      if (id === cur) continue;
+      const p = slots.get(id), dx = p.x + p.w / 2 - cx, dy = p.y + p.h / 2 - cy;
+      const along = dx * d[0] + dy * d[1];
+      if (along <= 4) continue;
+      const score = along + Math.abs(d[0] ? dy : dx) * 2;
+      if (score < best) { best = score; next = id; }
+    }
+    next ||= cur;
+  }
+  markKb(next);
+}
+function markKb(id) {
+  kbId = id;
+  for (const w of wm.list()) w.el.classList.toggle('ov-kb', w.id === id);
+  layer.querySelector('.ov-live')?.replaceChildren(wm.get(id)?.title || '');
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +142,9 @@ function build() {
   Object.assign(layer.style, { left: -wsr.left + 'px', top: -wsr.top + 'px', width: innerWidth + 'px', height: innerHeight + 'px' });
   layer.replaceChildren(
     h('div', { class: 'ov-title' }, !vis.length ? 'No open windows'
-      : colorFilter.active() ? (shown().length ? `${shown().length} of ${vis.length} windows` : 'No windows match') + ' — filtered by color' : 'All Windows — click one to go there'));
+      : colorFilter.active() ? (shown().length ? `${shown().length} of ${vis.length} windows` : 'No windows match') + ' — filtered by color' : 'All Windows — click one to go there'),
+    h('div', { class: 'ov-live sr-only', 'aria-live': 'polite' }));
+  if (kbId && !place.has(kbId)) kbId = null;
   slots = place;
   for (const w of wm.list()) {
     const p = place.get(w.id);
