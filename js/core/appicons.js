@@ -127,6 +127,14 @@ const GLYPHS = {
     glyph: () => `<circle cx="16" cy="12.6" r="4.2" fill="${W}"/>`
       + `<path d="M8.2 24c.6-4 3.8-6.6 7.8-6.6s7.2 2.6 7.8 6.6a.9.9 0 0 1-.9 1H9.1a.9.9 0 0 1-.9-1z" fill="${W}"/>`,
   },
+  photos: {
+    color: '#ec5f3f',
+    // two stacked prints: a tilted one behind, and in front a landscape (hill + sun) knocked out in the tile colour
+    glyph: c => `<rect x="9.4" y="6.6" width="15" height="12.6" rx="2.2" fill="${W}" opacity=".55" transform="rotate(9 16.9 12.9)"/>`
+      + `<rect x="6.8" y="10.2" width="15.6" height="13" rx="2.3" fill="${W}"/>`
+      + `<path d="M8.9 21.3l4.2-4.9a1 1 0 0 1 1.5 0l2.4 2.8 1.3-1.5a1 1 0 0 1 1.5 0l1.6 1.9v1.7z" fill="${c}"/>`
+      + `<circle cx="17.9" cy="14" r="1.6" fill="${c}" opacity=".6"/>`,
+  },
   video: {
     color: '#a8233f',
     // a rounded screen with the play triangle knocked out, and a playhead bar beneath
@@ -143,7 +151,7 @@ const GLYPHS = {
   },
 };
 // Close variants of the same idea pick the designed icon.
-const ALIAS = { finder: 'files', web: 'browser', text: 'editor', textedit: 'editor', image: 'viewer', photos: 'viewer', preview: 'viewer',
+const ALIAS = { finder: 'files', web: 'browser', text: 'editor', textedit: 'editor', image: 'viewer', preview: 'viewer', gallery: 'photos', album: 'photos',
   shell: 'terminal', console: 'terminal', prefs: 'settings', preferences: 'settings', calc: 'calculator', email: 'mail',
   chat: 'messages', im: 'messages', messenger: 'messages', agenda: 'calendar', note: 'notes', people: 'contacts', addressbook: 'contacts',
   player: 'music', audio: 'music', itunes: 'music', companion: 'assistant', ai: 'assistant', appstore: 'store', shop: 'store' };
