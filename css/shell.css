@@ -54,6 +54,7 @@ button { cursor: default; }
 }
 body.overview-open #panel { transform: translateX(calc(-100% - var(--gap) * 2)); opacity: 0; pointer-events: none; }
 body.overview-open #dock { transform: translate(calc(100% + var(--gap) * 2), -50%); opacity: 0; pointer-events: none; }
+.wp-layer { position: absolute; inset: 0; background-size: cover; background-position: center; transition: opacity var(--dur-slow) var(--ease-out); }
 body.overview-open #wallpaper { filter: blur(6px) brightness(.82); transform: scale(1.04); }
 
 body.wm-dragging, body.wm-dragging * { user-select: none !important; }

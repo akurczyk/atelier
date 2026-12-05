@@ -51,6 +51,26 @@ export function apply() {
   s.setProperty('--panel-alpha', String(state.translucency));
   s.setProperty('--screen-radius', state.screenRadius + 'px');
   s.setProperty('--dwell', state.dwell + 'ms');
+  showWallpaper(wallpaperCSS(state.wallpaper, state.wallpaperColor, r.dataset.theme));
+}
+
+// The desktop picture is painted on a fresh layer each time it changes and cross-faded in; the old
+// layer is removed afterwards. Replacing a large background in place can leave stale tiles on screen.
+let shownWallpaper = null;
+function showWallpaper(css) {
   const wp = document.getElementById('wallpaper');
-  if (wp) wp.style.background = wallpaperCSS(state.wallpaper, state.wallpaperColor, r.dataset.theme);
+  if (!wp || css === shownWallpaper) return;
+  shownWallpaper = css;
+  wp.style.background = 'none';
+  const layer = document.createElement('div');
+  layer.className = 'wp-layer';
+  layer.style.background = css;
+  const old = [...wp.children];
+  if (!old.length) { wp.append(layer); return; }
+  layer.style.opacity = '0';
+  wp.append(layer);
+  requestAnimationFrame(() => requestAnimationFrame(() => { layer.style.opacity = ''; }));
+  const done = () => old.forEach(el => el.remove());
+  layer.addEventListener('transitionend', done, { once: true });
+  setTimeout(done, 900); // reduced motion (no transition) or a missed event
 }

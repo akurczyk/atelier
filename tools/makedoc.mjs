@@ -99,7 +99,7 @@ async function capture() {
       try {
         await page.goto(url, { waitUntil: 'load' });
         // A generated desktop picture: the default Tiger photo is not ours to redistribute (see NOTICE.md).
-        await page.evaluate(async () => (await import('/js/core/settings.js')).settings.set('wallpaper', 'ocean'));
+        await page.evaluate(async () => (await import('/js/core/settings.js')).settings.set('wallpaper', 'tide'));
         await wait(page, 900);
         await fn(page);
         await wait(page, 900);
