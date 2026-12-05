@@ -228,7 +228,7 @@ kbd { font-family: var(--font); font-size: .92em; padding: 0 5px; border-radius:
 /* ---------- Overview ---------------------------------------------------- */
 .ov-layer { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transition: opacity var(--dur-ov) var(--ease-out); }
 .ov-layer.show { opacity: 1; pointer-events: auto; }
-.ov-title { position: absolute; left: 0; right: 0; top: 18px; text-align: center; color: #fff; font-size: var(--fs-sm); font-weight: 500; text-shadow: 0 1px 4px rgb(0 0 0 / .4); opacity: .85; }
+.ov-title { position: absolute; left: 0; right: 0; top: 14px; width: max-content; max-width: 80%; margin: 0 auto; padding: 4px 12px; border-radius: 999px; text-align: center; color: #fff; font-size: var(--fs-sm); font-weight: 500; background: rgb(0 0 0 / .28); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .ov-label {
   position: absolute; text-align: center; font-size: var(--fs-xs); font-weight: 500; color: var(--fg);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
