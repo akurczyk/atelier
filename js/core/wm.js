@@ -201,7 +201,7 @@ function makeCtx(win) {
     isActive: () => activeId === win.id,
     open: (appId, params, o = {}) => open(appId, params, o),
     openNode: (node, o = {}) => openNode(node, o),
-    openURL: url => (isInternalLink(url) ? openLink(url) : open('browser', { url })),
+    openURL: url => openURLish(url),
     /** Show a file in Files: its folder, with the file selected. */
     reveal: nodeId => { const n = vfs.get(nodeId); return n ? open('files', { id: n.parent || 'root', select: n.id }) : null; },
     sheet: o => sheets.openSheet(win, o),
@@ -534,10 +534,19 @@ function openPayload(p) {
   return null;
 }
 
-/** A URL: internal links (atelier:, vfs:) open their object; anything else opens in the Browser. */
+/** A URL: internal links (atelier:, vfs:) open their object; links an app claims (its module's
+ *  `openURL(url)` → window params, e.g. music/watch/store links) open in that app; anything else
+ *  opens in the Browser. */
 let linkDepth = 0;
 function openURLish(url) {
-  if (!isInternalLink(url)) return open('browser', { url });
+  if (!isInternalLink(url)) {
+    for (const a of Object.values(apps)) {
+      let params = null;
+      try { params = a.openURL?.(url); } catch (e) { console.error(e); }
+      if (params) return open(a.id, params);
+    }
+    return open('browser', { url });
+  }
   if (linkDepth > 3) return null; // a link to a link to a link…
   linkDepth++;
   try { return openLink(url); } finally { linkDepth--; }

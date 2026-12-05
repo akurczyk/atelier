@@ -14,6 +14,25 @@ import {
   priceLabel, fmtCount, fmtSize, fmtDate, fmtAgo, appURL, parseAppURL, iconURL, screenshot, lighten,
   shop, isWished, toggleWish, visible,
 } from './lib/store-catalog.js';
+import { mountStore, storeNodeId, isNotify, setNotify, payloadApps } from './lib/store-mount.js';
+import { notify } from '../core/notify.js';
+
+mountStore(); // Home/App Store: the catalog as a file drawer
+
+// "Notify Me When Available": a while after you ask (once per session), the store reports back.
+let notifyTimer = 0, notified = false;
+function scheduleNotice(delay = 45000) {
+  if (notified || notifyTimer) return;
+  notifyTimer = setTimeout(() => {
+    notifyTimer = 0;
+    const ids = Object.keys(shop.data.notify || {}).filter(id => byId(id));
+    if (!ids.length || notified) return;
+    notified = true;
+    const a = byId(ids[Math.floor(Math.random() * ids.length)]);
+    notify({ title: `${a.name} is still not available on Atelier`, body: ids.length > 1 ? `Nor are the other ${ids.length - 1} you asked about. We’ll keep checking, hopefully forever.` : 'We checked twice. Its developer is fictional, but very sorry.', app: 'store', open: { app: 'store', params: { app: a.id } } });
+  }, delay);
+}
+if (Object.keys(shop.data.notify || {}).length) scheduleNotice(90000);
 
 const S = () => shop.data;
 const P = () => shop.data.prefs;
@@ -51,8 +70,46 @@ class Store {
   unmount() { this.offShop?.(); }
   focus() { this.root.focus({ preventScroll: true }); }
   serialize() { return { ...this.p }; }
-  acceptsDrop(p) { return p.type === 'link' && !!parseAppURL(p.url); }
-  onDrop(p) { const id = parseAppURL(p.url); if (id) this.go({ view: 'app', app: id }); }
+  acceptsDrop(p) { return (p.type === 'link' && !!parseAppURL(p.url)) || payloadApps(p).length > 0; }
+  onDrop(p) {
+    const ids = p.type === 'link' ? [parseAppURL(p.url)].filter(Boolean) : payloadApps(p);
+    if (this.p.view === 'wish' && p.type === 'file') { ids.forEach(id => toggleWish(id, true)); toast(ids.length === 1 ? `${byId(ids[0]).name} added to your Wish List` : `${ids.length} apps added to your Wish List`); return; }
+    if (ids[0]) this.go({ view: 'app', app: ids[0] });
+  }
+  /** Shared hooks: no file document; the app whose page is shown counts as the selection. */
+  document() { return null; }
+  selectedNodes() { return this.p?.view === 'app' ? [storeNodeId(this.p.app)] : []; }
+  getContextMenu(e) {
+    const el = e.target.closest('[data-app]');
+    const a = el ? byId(el.dataset.app) : null;
+    if (a) return this.appMenu(a);
+    if (e.target.closest('input, textarea')) return null;
+    const cur = this.cur();
+    return [
+      ...(cur ? [...this.appMenu(cur, true), '-'] : []),
+      { label: 'Back', icon: 'arrow-left', disabled: this.idx <= 0, action: () => this.back() },
+      { label: 'Forward', icon: 'arrow-right', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
+    ];
+  }
+  appMenu(a, here = false) {
+    return [
+      ...(here ? [] : [{ header: a.name }, { label: 'Open', icon: 'external', action: () => this.go({ view: 'app', app: a.id }) }, { label: 'Open in New Window', action: () => this.ctx.open('store', { app: a.id }) }, '-']),
+      { label: a.price ? `Buy ${priceLabel(a)}…` : 'Get…', icon: 'download', action: () => this.get(a) },
+      { label: isWished(a.id) ? 'Remove from Wish List' : 'Add to Wish List', icon: 'bookmark', action: () => this.wish(a) },
+      { label: 'Notify Me When Available', icon: 'bell', checked: isNotify(a.id), action: () => this.notifyMe(a) },
+      '-',
+      { label: 'Copy Link', icon: 'link', action: () => this.copyLink(a) },
+      { label: 'Send in Messages', icon: 'message-circle', action: () => this.shareMessage(a) },
+      { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(storeNodeId(a.id)) },
+    ];
+  }
+  notifyMe(a = this.cur()) {
+    if (!a) return;
+    const on = !isNotify(a.id);
+    setNotify(a.id, on);
+    if (on) scheduleNotice();
+    toast(on ? `We’ll tell you when ${a.name} arrives on Atelier` : `No more news about ${a.name}`, { undo: () => setNotify(a.id, !on) });
+  }
 
   // ------------------------------------------------------------------ navigation
   go(p, { alt = false } = {}) {
@@ -101,7 +158,7 @@ class Store {
     if (payload) dnd.draggable(el, () => payload);
     return el;
   }
-  appLink(el, a) { return this.link(el, { view: 'app', app: a.id }, { type: 'link', url: appURL(a), title: a.name }); }
+  appLink(el, a) { el.dataset.app = a.id; return this.link(el, { view: 'app', app: a.id }, { type: 'link', url: appURL(a), title: a.name }); }
 
   // ------------------------------------------------------------------ building blocks
   priceTag(a) {
@@ -406,6 +463,8 @@ class Store {
         { label: 'Open in New Window', icon: 'external', action: () => this.ctx.open('store', { ...this.p }) },
         '-',
         { label: 'Copy Link', icon: 'link', disabled: !a, action: () => this.copyLink() },
+        '-',
+        { label: 'Show in Files', icon: 'folder', action: () => (a ? this.ctx.reveal(storeNodeId(a.id)) : this.ctx.open('files', { id: this.p.view === 'wish' ? 'mnt:store:wish' : 'mnt:store' })) },
       ] },
       { title: 'Go', items: [
         { label: 'Back', icon: 'arrow-left', shortcut: 'Mod+[', disabled: this.idx <= 0, action: () => this.back() },
@@ -419,6 +478,7 @@ class Store {
       { title: 'App', items: [
         { label: a ? `Get ${a.name}…` : 'Get…', icon: 'download', disabled: !a, action: () => this.get() },
         { label: 'On Wish List', icon: 'bookmark', disabled: !a, checked: !!a && isWished(a.id), action: () => this.wish() },
+        { label: 'Notify Me When Available', icon: 'bell', disabled: !a, checked: !!a && isNotify(a.id), action: () => this.notifyMe() },
         '-',
         { label: 'Share by Mail', icon: 'mail', disabled: !a, action: () => this.shareMail() },
         { label: 'Share in Messages', icon: 'message-circle', disabled: !a, action: () => this.shareMessage() },
@@ -477,6 +537,7 @@ class Store {
     ] });
     else if (view === 'wish') sections.push({ title: 'Your Wish List', fields: [
       { type: 'segmented', id: 'wsort', label: 'Sort by', value: this.wishSort, options: [{ value: 'recent', label: 'Recent' }, { value: 'name', label: 'Name' }, { value: 'price', label: 'Price' }], onChange: v => { this.wishSort = v; this.rerender(); } },
+      { type: 'note', id: 'wnote', text: 'Your Wish List is also a folder: Home/App Store/Wish List. Drop apps on it there or here.' },
       { type: 'buttons', id: 'wacts', grow: true, buttons: [
         { label: 'Mail', icon: 'mail', title: 'Share your Wish List by Mail', disabled: !S().wish.length, action: () => this.shareWishList() },
         { label: 'Clear Wish List…', icon: 'trash', danger: true, disabled: !S().wish.length, action: () => this.clearWish() },
@@ -497,6 +558,7 @@ class Store {
           { label: a.price ? `Buy ${priceLabel(a)}` : 'Get', icon: 'download', primary: true, title: 'Try to install (spoiler: it’s fictional)', action: () => this.get() },
           { label: 'Wish List', icon: 'bookmark', active: wished, title: wished ? 'Remove from your Wish List' : 'Add to your Wish List', action: () => this.wish() },
         ] },
+        { type: 'toggle', id: 'notify', label: 'Notify me when available', value: isNotify(a.id), onChange: () => this.notifyMe(a) },
       ] },
       { title: 'Share', fields: [
         { type: 'buttons', id: 'share', grow: true, buttons: [
@@ -512,7 +574,8 @@ class Store {
         { type: 'textarea', id: 'review', label: mine ? 'Update your review' : 'Write a review', placeholder: 'What do you like about it?', rows: 3, value: this.draft, onInput: x => { this.draft = x; } },
         { type: 'buttons', id: 'post', grow: true, buttons: [{ label: 'Post Review', icon: 'send', action: () => this.postReview() }] },
       ] },
-      { title: 'Information', collapsed: true, fields: [{ type: 'info', id: 'info', rows: this.infoRows(a).filter(r => r[0] !== 'Compatibility') }] },
+      { title: 'Information', collapsed: true, fields: [{ type: 'info', id: 'info', rows: this.infoRows(a).filter(r => r[0] !== 'Compatibility') },
+        { type: 'buttons', id: 'info-files', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(storeNodeId(a.id)) }] }] },
       { title: 'Version History', collapsed: true, fields: [
         { type: 'list', id: 'versions', items: a.history.map((v, i) => ({ id: v.ver, label: `Version ${v.ver}`, sub: `${fmtDate(v.t)} · ${v.notes}`, icon: i === 0 ? 'sparkle' : 'history' })) },
       ] },
@@ -524,4 +587,6 @@ export default {
   id: 'store', name: 'App Store', icon: 'download', description: 'Discover apps for Atelier (none can be installed yet)', keywords: 'app store apps shop download install catalog games wish list',
   defaultSize: { w: 1040, h: 740 },
   create: () => new Store(),
+  /** Links this app opens (https://store.atelier.example/app/<id>) → window params, or null. */
+  openURL: url => (parseAppURL(url) ? { app: parseAppURL(url) } : null),
 };

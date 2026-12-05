@@ -4,7 +4,8 @@
 // (or search + navigation) on top, the current video's actions and Up Next below, settings
 // folded away. Opening a video navigates in place (Alt: new window); Pop Out opens a small
 // floating player window. Footage and sound are generated live (lib/reels.js) — no network.
-import { h, rafThrottle, toast, fmtShortcut } from '../core/util.js';
+import { h, rafThrottle, toast, fmtShortcut, modDown } from '../core/util.js';
+import { vfs } from '../core/vfs.js';
 import { icon } from '../core/icons.js';
 import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
@@ -12,8 +13,13 @@ import { wm } from '../core/wm.js';
 import { sortedContacts, contact } from './lib/people.js';
 import {
   CHANNELS, VIDEOS, TOPICS, channelById, videoById, videosOf, videoURL, parseVideoURL, related, search, commentsFor,
-  fmtTime, fmtCount, fmtAgo, initials, library, drawFrame, thumbnail, Soundtrack,
+  fmtTime, fmtCount, fmtAgo, initials, library, drawFrame, thumbnail, Soundtrack, chaptersOf, chapterAt, parseReel,
 } from './lib/reels.js';
+import { mountVideos, videoNodeId, payloadVideos, setLater, setLiked, downloadVideo, reelFor } from './lib/video-mount.js';
+import { MultiSel, rubberBand } from './lib/media-mount.js';
+
+mountVideos(); // Home/Videos: the Watch library as a file drawer
+let miniId = null; // the one floating mini player window
 
 const L = () => library.data;
 const P = () => library.data.prefs;
@@ -23,7 +29,9 @@ const SPEEDS = ['0.5', '1', '1.25', '1.5', '2'];
 const LISTS = { later: 'Watch Later', liked: 'Liked Videos', history: 'History' };
 
 function normalize(p = {}) {
-  if (p.v && videoById(p.v)) return { view: 'watch', v: p.v, t: +p.t || 0, pip: !!p.pip, play: !!p.play };
+  if (p.url && !p.v) { const x = parseVideoURL(p.url); if (x) p = { ...p, v: x.v, t: x.t }; }
+  if (p.id && !p.v) { const n = vfs.get(p.id), v = n && parseReel(n.content); if (v) return { view: 'watch', v: v.id, t: +p.t || 0, doc: n.id, play: !!p.play }; }
+  if (p.v && videoById(p.v)) return { view: 'watch', v: p.v, t: +p.t || 0, pip: !!p.pip, play: !!p.play, ...(p.doc && vfs.get(p.doc) ? { doc: p.doc } : {}) };
   if (p.view === 'search' && p.q) return { view: 'search', q: String(p.q) };
   if (p.view === 'channel' && channelById(p.ch)) return { view: 'channel', ch: p.ch };
   if (p.view === 'list' && (LISTS[p.list] || L().playlists.some(x => x.id === p.list))) return { view: 'list', list: p.list };
@@ -39,6 +47,8 @@ class Watch {
     this.hist = []; this.idx = -1;
     this.topic = 'All'; this.sort = 'relevance'; this.length = 'any'; this.chSort = 'latest'; this.cSort = 'top';
     this.shareTo = '';
+    this.ms = new MultiSel();
+    this.root.addEventListener('pointerdown', e => this.maybeBand(e));
     this.emit = rafThrottle(() => this.ctx.emit('selectionchange', { view: this.p?.view, v: this.v?.id }));
     this.offLib = library.on(kind => this.onLib(kind));
     this.root.addEventListener('keydown', e => this.onKey(e));
@@ -50,28 +60,61 @@ class Watch {
   }
   focus() { this.root.focus({ preventScroll: true }); }
   serialize() { return this.p.view === 'watch' ? { ...this.p, t: Math.floor(this.t || 0), play: false } : { ...this.p }; }
-  acceptsDrop(p) { return p.type === 'link' && !!parseVideoURL(p.url); }
-  onDrop(p) { const x = parseVideoURL(p.url); if (x) this.go({ view: 'watch', v: x.v, t: x.t }); }
+  acceptsDrop(p) { return (p.type === 'link' && !!parseVideoURL(p.url)) || (p.type === 'file' && payloadVideos(p).length > 0); }
+  onDrop(p) {
+    if (p.type === 'link') { const x = parseVideoURL(p.url); if (x) this.go({ view: 'watch', v: x.v, t: x.t, play: true }); return; }
+    const ids = payloadVideos(p);
+    const n = vfs.get(p.id);
+    if (ids.length === 1 && n && !n.virtual) this.go({ id: n.id, play: true }); else if (ids.length) this.playList(ids);
+  }
+  /** Shared hooks: the .reel document shown (offline copy), and the selected videos. */
+  document() { return this.p?.doc && vfs.get(this.p.doc) ? this.p.doc : null; }
+  selectedNodes() { return this.selIds().map(videoNodeId); }
+  selIds() { return [...this.root.querySelectorAll('.vd-card[data-id]')].map(el => el.dataset.id).filter((id, i, a) => this.ms.has(id) && a.indexOf(id) === i); }
 
   // ------------------------------------------------------------------ navigation
   go(p, { alt = false } = {}) {
     p = normalize(p);
     if (alt) { this.ctx.open('video', p); return; }
+    const keep = this.leaving(p);
     if (this.p?.view === 'watch') this.hist[this.idx] = { ...this.p, t: Math.floor(this.t || 0), play: false };
     this.hist = this.hist.slice(0, this.idx + 1);
     this.hist.push(p); this.idx = this.hist.length - 1;
     this.show(p);
+    if (keep) this.popMini(keep.v, keep.t);
+  }
+  /** Leaving a playing video for another page: it carries on in the mini player (Picture in Picture). */
+  leaving(next) {
+    if (this.p?.view !== 'watch' || this.p.pip || !this.playing || next.view === 'watch' || P().miniOnLeave === false) return null;
+    return { v: this.v, t: this.t };
+  }
+  popMini(v, t) {
+    const a = wm.area(), w = 400, hh = Math.round(w * 9 / 16) + 40, m = 24;
+    if (miniId && wm.get(miniId)) wm.close(miniId);
+    // the corner that the window you're in covers least
+    const wr = wm.workspace().getBoundingClientRect(), er = this.ctx.el.getBoundingClientRect();
+    const me = { l: er.left - wr.left, t: er.top - wr.top, r: er.right - wr.left, b: er.bottom - wr.top };
+    const corners = [[a.w - w - m, a.h - hh - m], [m, a.h - hh - m], [a.w - w - m, m], [m, m]];
+    const cover = ([x, y]) => Math.max(0, Math.min(x + w, me.r) - Math.max(x, me.l)) * Math.max(0, Math.min(y + hh, me.b) - Math.max(y, me.t));
+    const [x, y] = corners.reduce((best, c) => (cover(c) < cover(best) - 1 ? c : best));
+    const win = this.ctx.open('video', { v: v.id, t: Math.floor(t), pip: true, play: true }, { rect: { x, y, w, h: hh } });
+    miniId = win?.id || null;
+    wm.focus(this.ctx.id);
+    if (win) toast(`“${v.title}” keeps playing in the mini player`);
   }
   back() { if (this.idx > 0) this.step(-1); }
   forward() { if (this.idx < this.hist.length - 1) this.step(1); }
   step(d) {
+    const keep = this.leaving(this.hist[this.idx + d]);
     if (this.p?.view === 'watch') this.hist[this.idx] = { ...this.p, t: Math.floor(this.t || 0), play: false };
     this.idx += d;
     this.show(this.hist[this.idx]);
+    if (keep) this.popMini(keep.v, keep.t);
   }
   show(p) {
     this.stopPlayer();
     this.p = p; this.v = null;
+    this.ms.clear();
     this.root.classList.toggle('pip', !!p.pip);
     const view = {
       home: () => this.viewHome(), search: () => this.viewSearch(), channel: () => this.viewChannel(), watch: () => this.viewWatch(),
@@ -83,7 +126,14 @@ class Watch {
     this.ctx.persist?.();
     this.emit();
   }
-  rerender() { if (this.p.view !== 'watch') { const top = this.root.scrollTop; this.show(this.p); this.root.scrollTop = top; } }
+  rerender() {
+    if (this.p.view === 'watch') return;
+    const top = this.root.scrollTop, keep = new Set(this.ms.set);
+    this.show(this.p);
+    this.ms.set = new Set([...keep].filter(id => this.root.querySelector(`.vd-card[data-id="${CSS.escape(id)}"]`)));
+    this.syncSel();
+    this.root.scrollTop = top;
+  }
   onLib(kind) {
     if (this.p.view === 'watch') { if (kind === 'comments') this.renderComments(); this.emit(); return; }
     if (['library', 'list', 'subs', 'home'].includes(this.p.view) || (this.p.view === 'channel' && kind === 'subs')) this.rerender();
@@ -93,7 +143,7 @@ class Watch {
   // ------------------------------------------------------------------ building blocks
   card(v, { row = false, num = null } = {}) {
     const ch = channelById(v.ch), prog = L().progress[v.id];
-    const el = h('button', { class: 'vd-card' + (row ? ' row' : ''), title: v.title },
+    const el = h('button', { class: 'vd-card' + (row ? ' row' : '') + (this.ms.has(v.id) ? ' sel' : ''), title: v.title, dataset: { id: v.id } },
       num != null ? h('span', { class: 'vd-num' }, String(num)) : null,
       h('span', { class: 'vd-thumb' },
         h('img', { src: thumbnail(v), alt: '', draggable: false }),
@@ -106,9 +156,114 @@ class Watch {
           h('span', { class: 'vd-sub' }, ch.name),
           h('span', { class: 'vd-sub' }, `${fmtCount(v.views)} views · ${fmtAgo(v.days)}`),
           row && v.desc ? h('span', { class: 'vd-snip' }, v.desc.split('\n')[0]) : null)));
-    el.addEventListener('click', e => this.go({ view: 'watch', v: v.id, t: L().progress[v.id] || 0 }, { alt: e.altKey }));
-    dnd.draggable(el, () => ({ type: 'link', url: videoURL(v), title: v.title }));
+    el.addEventListener('click', e => {
+      if (modDown(e) || e.shiftKey) { this.selectCard(v.id, e); return; }
+      this.go({ view: 'watch', v: v.id, t: L().progress[v.id] || 0 }, { alt: e.altKey });
+    });
+    el.addEventListener('contextmenu', () => { if (!this.ms.has(v.id)) { this.ms.only(v.id); this.syncSel(); } });
+    dnd.draggable(el, () => {
+      const ids = this.ms.has(v.id) && this.ms.size > 1 ? this.selIds() : null;
+      return ids ? { type: 'file', id: videoNodeId(ids[0]), ids: ids.map(videoNodeId), name: `${ids.length} Videos`, kind: 'video' } : { type: 'link', url: videoURL(v), title: v.title };
+    });
     return el;
+  }
+  // ---- selection of cards: Mod-click toggles, Shift-click extends, rubber band on empty space
+  selectCard(id, e) {
+    const order = [...this.root.querySelectorAll('.vd-card[data-id]')].map(x => x.dataset.id);
+    this.ms.click(id, e, order);
+    this.syncSel();
+  }
+  syncSel() {
+    for (const el of this.root.querySelectorAll('.vd-card[data-id]')) el.classList.toggle('sel', this.ms.has(el.dataset.id));
+    this.emit();
+  }
+  maybeBand(e) {
+    if (this.p?.view === 'watch' || e.target.closest('.vd-card, button, input, a, .vd-chlink')) return;
+    if (!this.root.querySelector('.vd-card[data-id]')) return;
+    rubberBand(e, this.root, {
+      items: () => [...this.root.querySelectorAll('.vd-card[data-id]')], base: new Set(this.ms.set),
+      onSelect: (set, done) => { if (set) this.ms.set = set; if (done) this.ms.anchor = this.selIds().pop() ?? null; this.syncSel(); },
+    });
+    this.root.focus({ preventScroll: true });
+  }
+  /** Lists the current page can remove from (Watch Later, Liked, History, a playlist). */
+  removable() { return this.p.view === 'list' ? this.p.list : null; }
+  removeFromList(ids, key = this.removable()) {
+    if (!key || !ids.length) return;
+    const d = L();
+    if (key === 'history') {
+      const before = d.history.slice();
+      d.history = d.history.filter(x => !ids.includes(x.v)); library.commit('history');
+      toast(`Removed ${ids.length === 1 ? '1 video' : ids.length + ' videos'} from History`, { undo: () => { d.history = before; library.commit('history'); } });
+      return;
+    }
+    const arr = LISTS[key] ? d[key] : d.playlists.find(p => p.id === key)?.items;
+    if (!arr) return;
+    const before = arr.slice();
+    const keep = arr.filter(x => !ids.includes(x));
+    arr.length = 0; arr.push(...keep);
+    library.commit(LISTS[key] ? key : 'list');
+    toast(`Removed ${ids.length === 1 ? '1 video' : ids.length + ' videos'} from ${this.listName(key)}`, { undo: () => { arr.length = 0; arr.push(...before); library.commit(LISTS[key] ? key : 'list'); } });
+  }
+  bulk(kind, ids, on) {
+    const n = kind === 'later' ? setLater(ids, on) : setLiked(ids, on);
+    const name = kind === 'later' ? 'Watch Later' : 'Liked Videos';
+    toast(n ? `${on ? 'Added' : 'Removed'} ${n === 1 ? '1 video' : n + ' videos'} ${on ? 'to' : 'from'} ${name}` : (on ? `Already in ${name}` : `Not in ${name}`), n ? { undo: () => (kind === 'later' ? setLater(ids, !on) : setLiked(ids, !on)) } : undefined);
+  }
+  download(v = this.v) {
+    if (!v) return;
+    const { node, created } = downloadVideo(v);
+    if (!created) { this.ctx.reveal(node.id); return; }
+    toast(`Downloaded “${v.title}” to Downloads`, { undo: () => vfs.remove(node.id) });
+    this.emit();
+  }
+  downloadMany(ids) {
+    const made = ids.map(id => downloadVideo(videoById(id))).filter(x => x.created).map(x => x.node.id);
+    toast(made.length ? `Downloaded ${made.length === 1 ? '1 video' : made.length + ' videos'} to Downloads` : 'Already downloaded', made.length ? { undo: () => made.forEach(id => vfs.remove(id)) } : undefined);
+  }
+  getContextMenu(e) {
+    const card = e.target.closest('.vd-card[data-id]');
+    if (card) {
+      const ids = this.ms.has(card.dataset.id) ? this.selIds() : [card.dataset.id];
+      return this.videosMenu(ids);
+    }
+    if (e.target.closest('input, textarea')) return null;
+    if (this.p.view === 'watch') {
+      const v = this.v;
+      return [
+        { label: this.playing ? 'Pause' : 'Play', icon: this.playing ? 'pause' : 'play', action: () => this.toggle() },
+        ...this.chapters.length ? [{ header: 'Chapters' }, ...this.chapters.map((c, i) => ({ label: c.title, shortcut: fmtTime(c.t), checked: i === chapterAt(this.chapters, this.t), action: () => { this.seek(c.t); if (!this.playing) this.play(); } }))] : [],
+        '-',
+        { label: 'Pop Out Player', icon: 'pip', disabled: this.p.pip, action: () => this.popOut() },
+        { label: reelFor(v.id) ? 'Show Download in Files' : 'Download for Offline', icon: 'download', action: () => this.download() },
+        { label: 'Copy Link at Current Time', icon: 'link', action: () => this.copyLink() },
+      ];
+    }
+    const items = [];
+    if (this.root.querySelector('.vd-card[data-id]')) items.push({ label: 'Select All', shortcut: 'Mod+A', action: () => this.selectAll() });
+    items.push({ label: 'Back', icon: 'arrow-left', disabled: this.idx <= 0, action: () => this.back() }, { label: 'Forward', icon: 'arrow-right', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() });
+    return items;
+  }
+  selectAll() { const all = [...this.root.querySelectorAll('.vd-card[data-id]')].map(x => x.dataset.id); this.ms.set = new Set(all); this.ms.anchor = all[0] ?? null; this.syncSel(); }
+  videosMenu(ids) {
+    const one = ids.length === 1 ? videoById(ids[0]) : null, d = L();
+    const later = ids.every(id => d.later.includes(id)), liked = ids.every(id => d.liked.includes(id)), rem = this.removable();
+    return [
+      { header: one ? one.title : `${ids.length} Videos Selected` },
+      { label: one ? 'Play' : 'Play All', icon: 'play', action: () => (one ? this.go({ view: 'watch', v: one.id, play: true }) : this.playList(ids)) },
+      one ? { label: 'Open in New Window', icon: 'external', action: () => this.ctx.open('video', { v: one.id }) } : null,
+      one ? { label: 'Play in Mini Player', icon: 'pip', action: () => this.popMini(one, d.progress[one.id] || 0) } : null,
+      '-',
+      { label: later ? 'Remove from Watch Later' : 'Save to Watch Later', icon: 'clock', action: () => this.bulk('later', ids, !later) },
+      { label: liked ? 'Remove from Liked Videos' : 'Like', icon: 'thumbs-up', action: () => this.bulk('liked', ids, !liked) },
+      { label: 'Download for Offline', icon: 'download', action: () => this.downloadMany(ids) },
+      '-',
+      one ? { label: 'Go to Channel', icon: 'user', action: () => this.go({ view: 'channel', ch: one.ch }) } : null,
+      one ? { label: 'Copy Link', icon: 'link', action: () => { navigator.clipboard?.writeText(videoURL(one)).catch(() => {}); toast('Link copied'); } } : null,
+      one ? { label: 'Send in Messages', icon: 'message-circle', action: () => { const prev = this.v; this.v = one; this.shareMessage(); this.v = prev; } } : null,
+      { label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(videoNodeId(ids[0])) },
+      ...(rem ? ['-', { label: `Remove from ${this.listName(rem)}`, icon: 'trash', danger: true, action: () => this.removeFromList(ids) }] : []),
+    ].filter(Boolean);
   }
   grid(list, empty = 'Nothing here yet') {
     return list.length ? h('div', { class: 'vd-grid' }, list.map(v => this.card(v))) : h('div', { class: 'vd-empty' }, empty);
@@ -205,12 +360,15 @@ class Watch {
   viewWatch() {
     const v = this.v = videoById(this.p.v), ch = channelById(v.ch);
     this.ctx.setTitle(v.title);
-    this.t = Math.min(this.p.t || 0, v.dur - 1); this.playing = false; this.ended = false;
+    this.t = Math.min(this.p.t || 0, v.dur - 1); this.playing = false; this.ended = false; this.chapIdx = -2;
     this.canvas = h('canvas', { class: 'vd-canvas', 'aria-label': 'Video: ' + v.title });
     this.cc = h('div', { class: 'vd-cc' });
     this.bar = h('i');
     this.endEl = h('div', { class: 'vd-end' });
-    this.stage = h('div', { class: 'vd-stage', title: 'Click to play or pause' }, this.canvas, h('div', { class: 'vd-big' }, icon('play', 34)), this.cc, this.endEl, h('div', { class: 'vd-bar' }, this.bar));
+    this.chapters = chaptersOf(v);
+    this.chapEl = h('div', { class: 'vd-chap' });
+    const marks = this.chapters.slice(1).map(c => h('b', { class: 'vd-chmark', style: { left: (c.t / v.dur) * 100 + '%' } }));
+    this.stage = h('div', { class: 'vd-stage', title: 'Click to play or pause' }, this.canvas, h('div', { class: 'vd-big' }, icon('play', 34)), this.cc, this.chapEl, this.endEl, h('div', { class: 'vd-bar' }, this.bar, marks));
     this.stage.addEventListener('click', e => { if (!e.target.closest('.vd-end button')) this.toggle(); });
     this.ro = new ResizeObserver(() => this.sizeCanvas());
     this.ro.observe(this.stage);
@@ -229,7 +387,7 @@ class Watch {
       this.stage,
       this.p.pip ? null : h('div', { class: 'vd-info' },
         h('h1', null, v.title),
-        h('div', { class: 'vd-sub' }, `${v.views.toLocaleString()} views · ${fmtAgo(v.days)} · ${fmtCount(v.likes + (library.has('liked', v.id) ? 1 : 0))} likes`),
+        h('div', { class: 'vd-sub' }, `${v.views.toLocaleString()} views · ${fmtAgo(v.days)} · ${fmtCount(v.likes + (library.has('liked', v.id) ? 1 : 0))} likes`, this.p.doc ? h('span', { class: 'vd-offline' }, icon('download', 12, 2.2), 'Offline copy') : null),
         h('div', { class: 'vd-chrow' }, this.chLink(ch, 40, `${fmtCount(ch.subs)} subscribers`)),
         h('div', { class: 'vd-desc' }, linkify(v.desc || '')),
         this.commentsEl));
@@ -270,6 +428,10 @@ class Watch {
     const lines = v.captions, line = lines[Math.floor(this.t / 6) % lines.length];
     this.cc.textContent = P().captions ? line : '';
     this.cc.hidden = !P().captions;
+    if (this.chapters?.length) {
+      const i = chapterAt(this.chapters, this.t);
+      if (i !== this.chapIdx) { this.chapIdx = i; this.chapEl.textContent = i >= 0 ? this.chapters[i].title : ''; this.chapEl.classList.remove('flash'); void this.chapEl.offsetWidth; this.chapEl.classList.add('flash'); if (this.ctx.isActive()) this.emit(); }
+    }
     this.stage.classList.toggle('playing', this.playing);
     this.stage.classList.toggle('ended', this.ended);
   }
@@ -351,9 +513,9 @@ class Watch {
 
   // ------------------------------------------------------------------ actions
   popOut() {
-    const v = this.v, a = wm.area(), w = 420, hh = Math.round(w * 9 / 16) + 40;
+    const v = this.v, t = this.t;
     this.pause();
-    this.ctx.open('video', { v: v.id, t: Math.floor(this.t), pip: true, play: true }, { rect: { x: a.w - w - 24, y: a.h - hh - 24, w, h: hh } });
+    this.popMini(v, t);
   }
   expand() {
     this.ctx.open('video', { v: this.v.id, t: Math.floor(this.t), play: this.playing });
@@ -422,6 +584,8 @@ class Watch {
   }
 
   onKey(e) {
+    if (e.target === this.root && modDown(e) && e.key.toLowerCase() === 'a' && this.p.view !== 'watch') { e.preventDefault(); this.selectAll(); return; }
+    if (e.target === this.root && e.key === 'Escape' && this.ms.size) { this.ms.clear(); this.syncSel(); return; }
     if (e.target !== this.root || e.metaKey || e.ctrlKey || e.altKey) return;
     if (this.p.view !== 'watch') return;
     const k = e.key.toLowerCase();
@@ -438,7 +602,14 @@ class Watch {
         { label: 'Open in New Window', icon: 'external', action: () => this.ctx.open('video', w ? { ...this.p, t: Math.floor(this.t || 0), play: false } : { ...this.p }) },
         '-',
         { label: 'Pop Out Player', icon: 'pip', disabled: !w || this.p.pip, action: () => this.popOut() },
+        { label: 'Download for Offline', icon: 'download', disabled: !w || !!(this.v && reelFor(this.v.id)), action: () => this.download() },
         { label: 'Copy Link', icon: 'link', disabled: !w, action: () => this.copyLink() },
+        '-',
+        { label: 'Show in Files', icon: 'folder', action: () => (this.document() ? this.ctx.reveal(this.document()) : w && reelFor(this.v.id) ? this.ctx.reveal(reelFor(this.v.id).id) : w ? this.ctx.reveal(videoNodeId(this.v.id)) : this.ctx.open('files', { id: 'mnt:videos' })) },
+      ] },
+      { title: 'Edit', items: [
+        { label: 'Select All', shortcut: 'Mod+A', disabled: w, action: () => this.selectAll() },
+        { label: 'Deselect All', disabled: !this.ms.size, action: () => { this.ms.clear(); this.syncSel(); } },
       ] },
       { title: 'Go', items: [
         { label: 'Back', icon: 'arrow-left', shortcut: 'Mod+[', disabled: this.idx <= 0, action: () => this.back() },
@@ -487,6 +658,7 @@ class Watch {
         { type: 'select', id: 'quality', label: 'Quality', value: p.quality, options: [{ value: 'auto', label: 'Auto' }, { value: '1080p', label: '1080p' }, { value: '720p', label: '720p' }, { value: '480p', label: '480p' }, { value: '240p', label: '240p' }], onChange: v => this.setPref('quality', v) },
         { type: 'toggle', id: 'autoplay', label: 'Autoplay next video', value: p.autoplay, onChange: v => this.setPref('autoplay', v) },
         { type: 'toggle', id: 'loop', label: 'Loop', value: p.loop, onChange: v => this.setPref('loop', v) },
+        { type: 'toggle', id: 'mini-leave', label: 'Keep playing in a mini player when you leave a video', value: p.miniOnLeave !== false, onChange: v => this.setPref('miniOnLeave', v) },
         { type: 'toggle', id: 'cc-default', label: 'Captions', value: p.captions, onChange: v => this.setPref('captions', v) },
       ] },
       { title: 'Watch History', collapsed: true, fields: [
@@ -499,6 +671,19 @@ class Watch {
     if (this.p.view === 'watch') return this.watchInspector();
     const sections = [this.browseSection()];
     const view = this.p.view;
+    const sel = this.selIds();
+    if (sel.length) {
+      const d = L(), later = sel.every(id => d.later.includes(id)), liked = sel.every(id => d.liked.includes(id)), rem = this.removable();
+      sections.push({ title: sel.length === 1 ? '1 Selected' : `${sel.length} Selected`, fields: [
+        { type: 'buttons', id: 'ms-play', grow: true, buttons: [{ label: 'Play All', icon: 'play', action: () => this.playList(this.selIds()) }, { label: 'Download', icon: 'download', action: () => this.downloadMany(this.selIds()) }] },
+        { type: 'buttons', id: 'ms-keep', grow: true, buttons: [
+          { label: 'Later', icon: 'clock', active: later, title: later ? 'Remove from Watch Later' : 'Add to Watch Later', action: () => this.bulk('later', this.selIds(), !later) },
+          { label: 'Like', icon: 'thumbs-up', active: liked, title: liked ? 'Remove from Liked Videos' : 'Like', action: () => this.bulk('liked', this.selIds(), !liked) },
+          rem ? { icon: 'trash', danger: true, title: `Remove from ${this.listName(rem)}`, action: () => this.removeFromList(this.selIds()) } : null,
+        ].filter(Boolean) },
+        { type: 'note', id: 'ms-note', text: 'Mod-click or drag a rectangle to select more. Drag them onto Home/Videos folders in Files.' },
+      ] });
+    }
     if (view === 'home') sections.push({ title: 'Topics', fields: [{ type: 'list', id: 'topics', items: TOPICS.map(t => ({ id: t, label: t, icon: t === 'All' ? 'grid' : null, color: t === 'All' ? null : (CHANNELS.find(c => c.topic === t)?.color), active: this.topic === t, action: () => { this.topic = t; this.rerender(); } })) }] });
     if (view === 'search') sections.push({ title: 'Search Options', fields: [
       { type: 'segmented', id: 'sort', label: 'Sort by', value: this.sort, options: [{ value: 'relevance', label: 'Relevance' }, { value: 'date', label: 'Newest' }, { value: 'views', label: 'Popular' }], onChange: v => { this.sort = v; this.rerender(); } },
@@ -552,6 +737,7 @@ class Watch {
         { icon: 'rotate-cw', title: 'Forward 10 seconds (L)', action: () => this.seek(this.t + 10) },
       ] },
       { type: 'slider', id: 'pos', label: 'Position', min: 0, max: v.dur, step: 1, value: Math.floor(this.t), format: x => `${fmtTime(x)} / ${fmtTime(v.dur)}`, onInput: x => this.seek(x) },
+      ...(this.chapters.length ? [{ type: 'list', id: 'chapters', label: 'Chapters', items: this.chapters.map((c, i) => ({ id: 'ch' + i, label: c.title, sub: fmtTime(c.t), icon: 'bookmark', active: i === chapterAt(this.chapters, this.t), action: () => { this.seek(c.t); if (!this.playing) this.play(); } })) }] : []),
       { type: 'slider', id: 'vol', label: 'Volume', min: 0, max: 100, value: p.volume, default: 60, unit: '%', onInput: x => this.setPref('volume', x) },
       { type: 'segmented', id: 'speed', label: 'Speed', value: String(p.speed), options: SPEEDS.map(s => ({ value: s, label: s + '×' })), onChange: s => this.setPref('speed', +s) },
       { type: 'toggle', id: 'cc', label: 'Captions', value: p.captions, onChange: x => this.setPref('captions', x) },
@@ -569,7 +755,10 @@ class Watch {
       ] },
       { type: 'buttons', id: 'sub', grow: true, buttons: [{ label: subbed ? 'Subscribed' : 'Subscribe', icon: subbed ? 'check' : 'user-plus', title: (subbed ? 'Unsubscribe from ' : 'Subscribe to ') + ch.name, active: subbed, action: () => this.toggleSub(ch.id) }] },
       { type: 'select', id: 'playlist', label: 'Save to', value: '', options: [{ value: '', label: 'Playlist…' }, ...L().playlists.map(pl => ({ value: pl.id, label: (pl.items.includes(v.id) ? '✓ ' : '') + pl.name })), { value: 'new', label: 'New Playlist…' }], onChange: id => id && this.addToPlaylist(id) },
-      pip ? null : { type: 'buttons', id: 'pop', grow: true, buttons: [{ label: 'Pop Out', icon: 'pip', title: 'Keep watching in a small floating window', action: () => this.popOut() }] },
+      { type: 'buttons', id: 'pop', grow: true, buttons: [
+        pip ? null : { label: 'Pop Out', icon: 'pip', title: 'Keep watching in a small floating window', action: () => this.popOut() },
+        { label: reelFor(v.id) ? 'Downloaded' : 'Download', icon: 'download', active: !!reelFor(v.id), title: reelFor(v.id) ? 'Show the offline copy in Files' : 'Save an offline copy (a .reel document in Downloads)', action: () => this.download() },
+      ].filter(Boolean) },
     ] });
     sections.push({ title: 'Share', fields: [
       { type: 'buttons', id: 'share', grow: true, buttons: [
@@ -587,7 +776,9 @@ class Watch {
       { type: 'info', id: 'details', rows: [
         ['Channel', ch.name], ['Published', new Date(Date.now() - v.days * 864e5).toLocaleDateString(undefined, { dateStyle: 'medium' })],
         ['Views', v.views.toLocaleString()], ['Likes', (v.likes + (liked ? 1 : 0)).toLocaleString()], ['Length', fmtTime(v.dur)], ['Topic', v.topic], ['Footage', 'Generated live'],
+        ['Chapters', this.chapters.length ? String(this.chapters.length) : 'None'],
       ] },
+      { type: 'buttons', id: 'det-files', grow: true, buttons: [{ label: 'Show in Files', icon: 'folder', action: () => this.ctx.reveal(this.document() || reelFor(v.id)?.id || videoNodeId(v.id)) }] },
     ] });
     if (!pip) sections.push({ title: 'Comments', collapsed: true, fields: [
       { type: 'segmented', id: 'csort', label: 'Sort', value: this.cSort, options: [{ value: 'top', label: 'Top' }, { value: 'new', label: 'Newest' }], onChange: x => { this.cSort = x; this.renderComments(); } },
@@ -603,4 +794,6 @@ export default {
   id: 'video', name: 'Watch', icon: 'video', description: 'Watch videos from channels you follow', keywords: 'video watch player channel stream clips movies tv subscriptions playlist',
   defaultSize: { w: 1000, h: 720 },
   create: () => new Watch(),
+  /** Links this app opens (https://watch.example/v/<id>?t=…) → window params, or null. */
+  openURL: url => (parseVideoURL(url) ? { url } : null),
 };

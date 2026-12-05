@@ -17,8 +17,25 @@ const SEED = {
   playlists: [],
   recent: [],
   played: [],
+  added: null,      // track id → ms when it entered your library (liked, added, downloaded, saved)
+  downloads: null,  // track id → ms when it was downloaded for offline listening
+  ratings: {},      // track id → 1..5
 };
 const state = { ...SEED, ...load(KEY, {}) };
+// first run (or a library from before properties): date what's already there, download one album
+if (!state.added) {
+  const now = Date.now(), day = 864e5;
+  state.added = {};
+  state.liked.forEach((id, i) => { state.added[id] = now - (2 + i * 6) * day; });
+  state.saved.forEach((id, i) => albumById(id)?.tracks.forEach(t => { state.added[t.id] ||= now - (9 + i * 11) * day; }));
+}
+if (!state.downloads) {
+  state.downloads = {};
+  const al = albumById('paper-lanterns') || albumById(state.saved.find(id => albumById(id)));
+  al?.tracks.forEach(t => { state.downloads[t.id] = state.added[t.id] || Date.now() - 5 * 864e5; });
+  if (state.liked[0]) state.downloads[state.liked[0]] = Date.now() - 2 * 864e5;
+  save(KEY, state);
+}
 // drop ids the catalog no longer knows
 state.liked = state.liked.filter(id => trackById(id));
 for (const p of state.playlists) p.tracks = p.tracks.filter(id => trackById(id));
@@ -45,7 +62,7 @@ export const lib = {
     let n = 0;
     for (const id of ids) {
       const i = state.liked.indexOf(id);
-      if (on && i < 0) { state.liked.unshift(id); n++; } else if (!on && i >= 0) { state.liked.splice(i, 1); n++; }
+      if (on && i < 0) { state.liked.unshift(id); state.added[id] ||= Date.now(); n++; } else if (!on && i >= 0) { state.liked.splice(i, 1); n++; }
     }
     if (n) changed();
     return n;
@@ -55,7 +72,48 @@ export const lib = {
   // ---- saved albums & playlists, followed artists
   get saved() { return state.saved; },
   isSaved: id => state.saved.includes(id),
-  toggleSave(id) { const i = state.saved.indexOf(id); if (i >= 0) state.saved.splice(i, 1); else state.saved.unshift(id); changed(); return i < 0; },
+  toggleSave(id) {
+    const i = state.saved.indexOf(id);
+    if (i >= 0) state.saved.splice(i, 1);
+    else { state.saved.unshift(id); albumById(id)?.tracks.forEach(t => { state.added[t.id] ||= Date.now(); }); }
+    changed(); return i < 0;
+  },
+
+  // ---- library facts per song (the Music mount turns them into properties)
+  addedAt: id => state.added[id] || 0,
+  isDownloaded: id => !!state.downloads[id],
+  downloadedAt: id => state.downloads[id] || 0,
+  get downloads() { return Object.keys(state.downloads).filter(id => trackById(id)).sort((a, b) => state.downloads[b] - state.downloads[a]); },
+  /** Mark songs as available offline (or remove the downloads); returns how many changed. */
+  setDownloaded(ids, on) {
+    let n = 0;
+    for (const id of [].concat(ids)) {
+      if (!trackById(id)) continue;
+      if (on && !state.downloads[id]) { state.downloads[id] = Date.now(); state.added[id] ||= Date.now(); n++; }
+      else if (!on && state.downloads[id]) { delete state.downloads[id]; n++; }
+    }
+    if (n) changed('downloads');
+    return n;
+  },
+  rating: id => state.ratings[id] || 0,
+  setRating(id, n) {
+    n = Math.max(0, Math.min(5, Math.round(+n || 0)));
+    if ((state.ratings[id] || 0) === n) return;
+    if (n) state.ratings[id] = n; else delete state.ratings[id];
+    changed('rating');
+  },
+  /** Every song that is "yours": liked, downloaded, rated, in your playlists or saved albums. */
+  libraryTrackIds() {
+    const s = new Set([...state.liked, ...Object.keys(state.downloads), ...Object.keys(state.ratings)]);
+    state.playlists.forEach(p => p.tracks.forEach(t => s.add(t)));
+    state.saved.forEach(id => albumById(id)?.tracks.forEach(t => s.add(t.id)));
+    return [...s].filter(id => trackById(id));
+  },
+  /** Songs added in the last `days` days, newest first. */
+  recentlyAdded(days = 45, n = 60) {
+    const since = Date.now() - days * 864e5;
+    return Object.entries(state.added).filter(([id, t]) => t >= since && trackById(id)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([id]) => id);
+  },
   get following() { return state.following; },
   isFollowing: id => state.following.includes(id),
   toggleFollow(id) { const i = state.following.indexOf(id); if (i >= 0) state.following.splice(i, 1); else state.following.unshift(id); changed(); return i < 0; },
@@ -85,6 +143,7 @@ export const lib = {
     if (!add.length) return 0;
     if (at < 0 || at > p.tracks.length) at = p.tracks.length;
     p.tracks.splice(at, 0, ...add);
+    add.forEach(t => { state.added[t] ||= Date.now(); });
     changed();
     return add.length;
   },

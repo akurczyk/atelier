@@ -1,7 +1,7 @@
 /* Watch — every page (home, search, channel, video, library) is a document; all controls
    live in the inspector. */
 .app-video { background: var(--bg-window); }
-.vd-root { flex: 1; min-height: 0; overflow: auto; outline: none; container-type: size; background: var(--bg-window); }
+.vd-root { flex: 1; min-height: 0; overflow: auto; outline: none; container-type: size; background: var(--bg-window); position: relative; }
 .vd-page { padding: 18px 22px 28px; }
 .vd-empty { padding: 28px 4px; color: var(--fg-3); font-size: var(--fs-sm); }
 .vd-empty.small { padding: 6px 4px 14px; }
@@ -132,3 +132,18 @@
 .vd-transport .btnrow.icons .ib.primary, .vd-transport .btnrow.icons .ib.primary.on { width: 56px; background: var(--accent); color: var(--accent-fg); border-radius: 18px; }
 .vd-transport .btnrow.icons .ib.primary:hover { filter: brightness(1.08); }
 .vd-transport .ib > .ico { width: 20px; height: 20px; }
+
+/* ---- chapters, offline copies, selection ---- */
+.vd-bar { height: 4px; }
+.vd-chmark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgb(0 0 0 / .55); }
+.vd-chap { position: absolute; left: 14px; top: 12px; max-width: 60%; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .5); color: #fff; font-size: 12px; font-weight: 600;
+  pointer-events: none; opacity: 0; transition: opacity var(--dur-med, .25s) var(--ease-out); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.vd-chap:empty { display: none; }
+.vd-stage:hover .vd-chap, .vd-stage:not(.playing) .vd-chap, .vd-chap.flash { opacity: 1; }
+.vd-chap.flash { animation: vd-chap 2.4s var(--ease-out) forwards; }
+@keyframes vd-chap { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+.vd-stage:hover .vd-chap.flash, .vd-stage:not(.playing) .vd-chap.flash { animation: none; opacity: 1; }
+.vd-offline { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+.vd-card.sel { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
+.vd-card.sel .vd-thumb { box-shadow: 0 0 0 2px var(--accent); }
+@media (prefers-reduced-motion: reduce) { .vd-chap { transition: none; } .vd-chap.flash { animation: none; } }

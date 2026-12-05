@@ -79,7 +79,7 @@ export const VIDEOS = [
     palette: ['#1d0f2e', '#4a1f4f', '#ffd27a', '#ff6f91', '#7affd4'], desc: 'Neon, wet streets and a bus that is always five minutes away.', captions: ['♪ tape-saturated chords ♪'] }),
   V('tomatosoup', 'patient', 'The 20-minute tomato soup that tastes like two hours', 'slides', 724, 2087340, 11, {
     slides: [['Tomato soup', '20 minutes · serves 4'], ['Start with butter', 'and one sliced onion, low heat'], ['Two tins of tomatoes', 'plus a pinch of sugar and salt'], ['Simmer 12 minutes', 'stir now and then, don’t rush it'], ['Blend with cream', 'finish with basil and black pepper']],
-    desc: 'Our most-requested recipe. Ingredients:\n• 50 g butter\n• 1 onion\n• 2 tins of tomatoes\n• 150 ml cream\n• basil, salt, pepper',
+    desc: 'Our most-requested recipe.\n\n0:00 Intro\n1:25 Butter and onion\n3:40 The tomatoes\n6:15 Simmering\n9:30 Blend and serve\n\nIngredients:\n• 50 g butter\n• 1 onion\n• 2 tins of tomatoes\n• 150 ml cream\n• basil, salt, pepper',
     captions: ['Low heat — the onion should go soft, not brown.', 'A pinch of sugar balances the acidity.', 'Taste before you salt again.'] }),
   V('sourdough', 'patient', 'Sourdough without stress', 'slides', 1395, 1460098, 54, {
     palette: ['#f3ead8', '#d9c09a', '#5a3a1e', '#a0642f', '#fffaf0'],
@@ -96,12 +96,12 @@ export const VIDEOS = [
   V('pulse', 'hum', 'Pulse — live visual set', 'bars', 1980, 2760301, 5, {
     desc: 'Recorded live at the warehouse. 33 minutes, one take. Headphones on.', captions: ['♪ kick and pad ♪', '♪ the bass comes in ♪'] }),
   V('drivedusk', 'hum', 'Drive at dusk (full EP visualizer)', 'synthwave', 1312, 4122876, 41, {
-    desc: 'The full EP with its visualizer.\n\n1. Exit Ramp\n2. Sodium Lights\n3. Dusk Mode\n4. Overpass\n5. Home Stretch' }),
+    desc: 'The full EP with its visualizer.\n\n0:00 Exit Ramp\n4:05 Sodium Lights\n8:40 Dusk Mode\n13:10 Overpass\n18:02 Home Stretch' }),
   V('bloom', 'hum', 'Ambient bloom', 'drift', 1800, 690118, 152, {
     palette: ['#1b1530', '#3a2a5e', '#ff9ec4', '#a3a0ff', '#ffd59e'], desc: 'Thirty minutes of slow ambient for winding down.' }),
   V('windows', 'margin', 'Every document is a window — a short history', 'slides', 811, 640233, 4, {
     slides: [['Every document is a window', 'A short history of a forgotten idea'], ['1981: the Star', 'documents first, applications second'], ['1988: workspaces', 'one window per thing you are working on'], ['Then came tabs', 'and the window became a container'], ['What if we went back?', 'controls in one place, content everywhere else']],
-    desc: 'Before applications swallowed documents, the document was the thing you opened. What happened, and what we could take back.',
+    desc: 'Before applications swallowed documents, the document was the thing you opened. What happened, and what we could take back.\n\n0:00 Every document is a window\n2:40 1981: the Star\n5:05 Workspaces\n8:10 Then came tabs\n11:20 What if we went back?',
     captions: ['The Star treated a document as the object, not the program.', 'You didn’t launch an editor. You opened a letter.', 'Tabs turned windows into containers.', 'Maybe the window should be the document again.'] }),
   V('inspector', 'margin', 'The inspector: one panel for every control', 'slides', 590, 288109, 23, {
     palette: ['#f2f4f8', '#dde3ee', '#263250', '#e0583b', '#ffffff'],
@@ -127,6 +127,32 @@ export const videoURL = (v, t = 0) => `https://watch.example/v/${v.id}${t >= 1 ?
 export function parseVideoURL(url) {
   const m = /watch\.example\/v\/([\w-]+)(?:\?t=(\d+))?/.exec(url || '');
   return m && videoById(m[1]) ? { v: m[1], t: +(m[2] || 0) } : null;
+}
+
+/** Chapters from the timestamps at the start of description lines ("2:10 Tidal forces"). */
+export function chaptersOf(v) {
+  const out = [];
+  for (const line of String(v?.desc || '').split('\n')) {
+    const m = /^\s*(\d{1,2}:\d{2}(?::\d{2})?)\s+[-–—]?\s*(.+)$/.exec(line);
+    if (!m) continue;
+    const t = m[1].split(':').reduce((a, x) => a * 60 + +x, 0);
+    if (t < v.dur && (!out.length || t > out[out.length - 1].t)) out.push({ t, title: m[2].trim() });
+  }
+  return out.length >= 2 ? out : [];
+}
+export const chapterAt = (chs, t) => { let i = -1; chs.forEach((c, k) => { if (c.t <= t + 0.01) i = k; }); return i; };
+export const publishedOf = v => { const d = new Date(Date.now() - v.days * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// ------------------------------------------------------------------ offline copies (.reel files)
+// "Download" saves a small readable document that names the video; it opens in Watch.
+export function reelText(v) {
+  const ch = channelById(v.ch);
+  return ['Atelier Video', `Video: ${v.id}`, `Title: ${v.title}`, `Channel: ${ch.name}`, `Duration: ${fmtTime(v.dur)}`, `Topic: ${v.topic}`,
+    `Published: ${publishedOf(v)}`, `URL: ${videoURL(v)}`, `Downloaded: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, '', v.desc || ''].join('\n');
+}
+export function parseReel(text) {
+  const id = /^Video:\s*([\w-]+)/m.exec(String(text || ''))?.[1];
+  return id && videoById(id) ? videoById(id) : null;
 }
 
 /** Related videos: same channel first, then same topic, then the rest, rotated by seed. */

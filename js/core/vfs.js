@@ -653,10 +653,13 @@ export const vfs = {
     const insideMount = !!start.virtual;
     // the Trash is searched only from inside it, or when the query asks for it (in:trash)
     const wantTrash = root === 'trash' || this.isAncestor('trash', root) || /\bin:trash\b/i.test(typeof q === 'string' ? q : '');
+    const seen = new Set(); // an object can appear in several folders (mounts, smart folders)
     const visit = id => {
       for (const n of this.list(id)) {
         if (out.length >= limit) return;
         if (n.id === 'trash' && !wantTrash) continue;
+        if (seen.has(n.id)) continue;
+        seen.add(n.id);
         if (n.mountRoot && !insideMount && !mounts.get(n.mount)?.searchable) continue;
         if (qmatches(n, parsed, queryEnv)) out.push(n);
         if (deep && n.type === 'dir' && !isSmart(n)) visit(n.id);

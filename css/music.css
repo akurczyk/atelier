@@ -10,6 +10,7 @@
     var(--bg-window);
   background-attachment: local;
   padding-bottom: 18px;
+  position: relative;
 }
 .mu-root.drop-hover { box-shadow: inset 0 0 0 3px var(--accent); }
 
@@ -79,7 +80,11 @@
 .mu-title { font-size: var(--fs-md); font-weight: 500; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mu-sub, .mu-alb { font-size: var(--fs-xs); color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mu-alb { font-size: var(--fs-sm); }
-.mu-dur { font-size: var(--fs-sm); color: var(--fg-3); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.mu-dur { font-size: var(--fs-sm); color: var(--fg-3); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.mu-dl { display: none; color: var(--accent); }
+.mu-row.downloaded .mu-dl { display: inline-grid; }
+.mu-row.dl-anim { background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent) 0 0); background-repeat: no-repeat; background-size: 0 100%; animation: mu-dl 700ms var(--ease-out) var(--dl-delay, 0ms) both; }
+@keyframes mu-dl { 0% { background-size: 0 100%; } 80% { background-size: 100% 100%; opacity: 1; } 100% { background-size: 100% 100%; background-image: none; } }
 .mu-row.current .mu-title { color: color-mix(in srgb, var(--mu-c2) 70%, var(--fg)); font-weight: 600; }
 
 /* like heart: outline on hover, filled when liked */
@@ -198,3 +203,16 @@
 .mu-transport .btnrow.icons .ib.primary, .mu-transport .btnrow.icons .ib.primary.on { width: 56px; background: var(--accent); color: var(--accent-fg); border-radius: 18px; }
 .mu-transport .btnrow.icons .ib.primary:hover { filter: brightness(1.08); }
 .mu-transport .ib > .ico { width: 20px; height: 20px; }
+
+/* ---- lyrics: the playing song's words, the current line lit ---- */
+.mu-lyr { padding: 10px 30px 40vh; display: flex; flex-direction: column; gap: 6px; }
+.mu-lyr-line { margin: 0; font-size: clamp(20px, 3.6cqi, 30px); line-height: 1.25; font-weight: 700; letter-spacing: -.01em; color: color-mix(in srgb, var(--fg) 32%, transparent);
+  cursor: pointer; border-radius: 8px; padding: 4px 8px; margin-left: -8px; transition: color var(--dur-med, .25s) var(--ease-out), transform var(--dur-med, .25s) var(--ease-out); transform-origin: left center; }
+.mu-lyr-line:hover { color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.mu-lyr-line.past { color: color-mix(in srgb, var(--fg) 50%, transparent); }
+.mu-lyr-line.on { color: var(--fg); transform: scale(1.03); }
+.mu-lyr-line.gap { font-size: 18px; opacity: .6; }
+.mu-root[data-view="lyrics"] .mu-hello .mu-by { margin-top: 8px; }
+.mu-rating .ico { color: var(--fg-3); }
+.mu-rating .active .ico, .mu-rating [aria-pressed="true"] .ico { color: #f5a623; }
+@media (prefers-reduced-motion: reduce) { .mu-lyr-line { transition: none; } .mu-lyr-line.on { transform: none; } .mu-row.dl-anim { animation: none; } }

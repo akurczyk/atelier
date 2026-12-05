@@ -622,3 +622,66 @@ export function mosaicCover(albumIds, seed = '') {
 }
 
 export const NEW_RELEASES = ALBUMS.filter(a => a.year >= 2026).sort((a, b) => b.released.localeCompare(a.released));
+
+// ---------------------------------------------------------------------------- links
+export const MUSIC_HOST = 'https://music.atelier.example';
+export const trackURL = t => `${MUSIC_HOST}/track/${t.id}`;
+/** A shared music link → { track } | { col } (album, artist or playlist id), or null. */
+export function parseMusicURL(url) {
+  const m = /^https?:\/\/music\.atelier\.example\/(track|album|artist|playlist)\/([^/?#]+)/i.exec(String(url || ''));
+  if (!m) return null;
+  const id = decodeURIComponent(m[2]);
+  if (m[1] === 'track') return trackById(id) ? { track: id } : null;
+  return collection(id) ? { col: id } : null;
+}
+export const collectionURL = (id, kind = 'playlist') => `${MUSIC_HOST}/${kind}/${encodeURIComponent(id)}`;
+
+// ---------------------------------------------------------------------------- radio
+/** Songs that sound like `seed`: same genre first, close tempo, same key or scale, a little
+ *  of the same artist. Deterministic per seed; `exclude` ids are skipped. */
+export function similarTracks(seed, n = 12, exclude = new Set(), salt = 0) {
+  const g = genreOfTrack(seed)?.id;
+  const r = rng(seed.id + ':radio:' + salt);
+  const scored = [];
+  for (const t of TRACKS) {
+    if (t.id === seed.id || exclude.has(t.id)) continue;
+    let s = 0;
+    if (genreOfTrack(t)?.id === g) s += 3;
+    s += Math.max(0, 2 - Math.abs(t.bpm - seed.bpm) / 8);
+    if (t.scale === seed.scale) s += 0.6;
+    if (t.root % 12 === seed.root % 12) s += 0.6;
+    if (t.artistId === seed.artistId) s += 0.8;
+    s += Math.log10(t.plays + 10) * 0.15 + r() * 1.6;
+    scored.push([t, s]);
+  }
+  scored.sort((a, b) => b[1] - a[1]);
+  const out = [], per = {};
+  for (const [t] of scored) { if ((per[t.artistId] = (per[t.artistId] || 0) + 1) > 2) continue; out.push(t.id); if (out.length >= n) break; }
+  return out;
+}
+
+// ---------------------------------------------------------------------------- lyrics
+// Every song gets made-up, deterministic lyrics: verses and a chorus built from its title,
+// timed to its bars (a line every two bars after a four-bar intro, instrumental gaps marked ♪).
+const L_OPEN = ['I left the light on', 'We drove past midnight', 'You said it softly', 'The radio was humming', 'Streetlights in the rain', 'Counting all the windows', 'Paper boats on water', 'The kettle started singing', 'Your coat still on the chair', 'Static on the line'];
+const L_MID = ['and the city held its breath', 'like a postcard from the sea', 'while the trains went slowly by', 'and nobody said a word', 'in a language made of blue', 'till the morning found us here', 'with the windows open wide', 'like we had all the time', 'under neon, under stars', 'and the river kept on turning'];
+const L_TURN = ['Maybe this is where we stay', 'Hold on, hold on', 'Don’t let the colour fade', 'All the roads lead back to you', 'Turn it up, turn it low', 'We were never far away', 'Say it one more time', 'Every echo knows your name'];
+export function lyricsFor(t) {
+  if (!t) return [];
+  const r = rng(t.id + ':lyrics');
+  const words = t.title.replace(/[()]/g, '').trim();
+  const pickL = a => a[Math.floor(r() * a.length)];
+  const verse = () => [`${pickL(L_OPEN)} ${pickL(L_MID)}`, `${pickL(L_OPEN)}`, `${pickL(L_MID).replace(/^and /, '')}`, `${pickL(L_TURN)}`];
+  const chorus = [`Oh, ${words.toLowerCase()}`, pickL(L_TURN), `${words}, ${pickL(L_MID)}`, pickL(L_TURN)];
+  const parts = [verse(), chorus, ['♪'], verse(), chorus, chorus.slice(0, 2), ['♪']];
+  const lines = parts.flat();
+  const bar = t.stepDur * 16, step = bar * 2, start = bar * 4;
+  const out = [];
+  let at = start;
+  for (const text of lines) {
+    if (at >= t.duration - bar) break;
+    out.push({ t: +at.toFixed(2), text });
+    at += text === '♪' ? step * 2 : step;
+  }
+  return out;
+}

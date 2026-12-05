@@ -270,7 +270,7 @@ export const EQ_PRESETS = {
 
 export const player = {
   ac: null, cur: null, fading: [], queue: [], qi: -1, source: null, owner: null,
-  paused: true, pausedAt: 0, track: null,
+  paused: true, pausedAt: 0, track: null, radio: null,
   prefs: { ...DEFAULT_PREFS, ...load(PREFS_KEY, {}) },
   listeners: new Set(),
 
@@ -339,6 +339,7 @@ export const player = {
   playTracks(source, ids, trackId, owner) {
     ids = ids.filter(id => trackById(id));
     if (!ids.length) return;
+    this.radio = null;
     this.source = source;
     if (owner) this.owner = owner;
     const first = trackId && ids.includes(trackId) ? trackId : (this.prefs.shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0]);
@@ -347,7 +348,24 @@ export const player = {
     this.qi = this.queue.indexOf(first);
     this.start(trackById(first), 0);
   },
+  /** Radio: an endless queue. `more(exclude, n)` returns more song ids; the queue is topped up
+   *  whenever fewer than four songs are left. `label` names it ("Tea at Dusk Radio"). */
+  playRadio(source, label, first, more, owner) {
+    const ids = [first, ...more(new Set([first]), 8)];
+    this.playTracks(source, ids, first, owner);
+    this.radio = { label, more };
+    this.notify('queue');
+  },
+  topUp() {
+    if (!this.radio || this.queue.length - this.qi > 4) return;
+    const add = this.radio.more(new Set(this.queue), 8).filter(id => trackById(id));
+    if (!add.length) return;
+    this.queue.push(...add);
+    this.order = (this.order || []).concat(add);
+    if (this.queue.length > 200) { const cut = this.queue.length - 200; this.queue.splice(0, Math.min(cut, this.qi)); this.qi = this.queue.indexOf(this.track?.id); }
+  },
   reshuffle() {
+    if (this.radio) return;
     if (!this.track || !this.order) return;
     const cur = this.track.id;
     if (this.prefs.shuffle) { this.queue = [cur, ...shuffle(this.order.filter(x => x !== cur))]; this.qi = 0; }
@@ -383,7 +401,7 @@ export const player = {
   toggle() { this.playing ? this.pause() : this.play(); },
   stop() {
     this.pause();
-    this.track = null; this.pausedAt = 0; this.queue = []; this.qi = -1; this.owner = null;
+    this.track = null; this.pausedAt = 0; this.queue = []; this.qi = -1; this.owner = null; this.radio = null;
     this.notify('track');
   },
   seek(sec) {
@@ -394,6 +412,7 @@ export const player = {
   },
   nextIndex(manual) {
     if (!this.queue.length) return -1;
+    this.topUp();
     if (!manual && this.prefs.repeat === 'one') return this.qi;
     if (this.qi + 1 < this.queue.length) return this.qi + 1;
     if (this.prefs.repeat !== 'off') {
@@ -439,6 +458,7 @@ export const player = {
   },
   upNext(n = 6) {
     if (!this.queue.length) return [];
+    this.topUp();
     const out = [];
     for (let i = this.qi + 1; i < this.queue.length && out.length < n; i++) out.push({ qi: i, track: trackById(this.queue[i]) });
     return out;
