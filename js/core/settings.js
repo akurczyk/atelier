@@ -19,7 +19,7 @@ export const defaults = {
 
 let state = { ...defaults, ...load('settings', {}) };
 const mq = window.matchMedia('(prefers-color-scheme: dark)');
-mq.addEventListener?.('change', () => state.theme === 'auto' && apply());
+mq.addEventListener?.('change', () => { if (state.theme !== 'auto') return; apply(); bus.emit('settings', { key: 'theme', value: 'auto' }); });
 
 export const settings = {
   get: k => state[k],
@@ -52,5 +52,5 @@ export function apply() {
   s.setProperty('--screen-radius', state.screenRadius + 'px');
   s.setProperty('--dwell', state.dwell + 'ms');
   const wp = document.getElementById('wallpaper');
-  if (wp) wp.style.background = wallpaperCSS(state.wallpaper, state.wallpaperColor);
+  if (wp) wp.style.background = wallpaperCSS(state.wallpaper, state.wallpaperColor, r.dataset.theme);
 }

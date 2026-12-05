@@ -64,7 +64,8 @@ class Settings {
         { type: 'note', text: 'Animations also turn off automatically when the system asks for reduced motion.' },
       ] },
       { title: 'Wallpaper', fields: [
-        { type: 'gallery', id: 'wp', value: s.wallpaper, options: Object.entries(wallpapers).map(([id, w]) => ({ value: id, label: w.name, css: wallpaperThumb(id, s.wallpaperColor) })), onChange: set('wallpaper') },
+        { type: 'gallery', id: 'wp', value: s.wallpaper, options: Object.entries(wallpapers).map(([id, w]) => ({ value: id, label: w.name, css: wallpaperThumb(id, s.wallpaperColor, settings.resolvedTheme()) })), onChange: set('wallpaper') },
+        { type: 'note', text: 'Most of the newer pictures have a light and a dark version that follow the Theme setting.' },
         { type: 'color', id: 'wpc', label: 'Color wallpaper', value: s.wallpaperColor, swatches: ['#6f8fd6', '#d67f6f', '#6fb59a', '#a78bd6', '#d6b46f', '#3d4452', '#e9e4da'], onChange: v => { settings.set('wallpaperColor', v); settings.set('wallpaper', 'solid'); }, onInput: v => { settings.set('wallpaperColor', v); settings.set('wallpaper', 'solid'); } },
       ] },
       { title: 'Layout & Material', fields: [
