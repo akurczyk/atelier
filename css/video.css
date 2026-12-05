@@ -126,8 +126,6 @@
 }
 
 /* ---- inspector: Player ---------------------------------------------------- */
-.insp-note.vd-np { font-size: var(--fs-md); font-weight: 600; color: var(--fg); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.insp-note.vd-np-sub { font-size: var(--fs-xs); color: var(--fg-3); margin-top: -6px; }
 .vd-transport .btnrow.icons { background: none; padding: 0; gap: 8px; justify-content: center; }
 .vd-transport .btnrow.icons .ib { flex: 0 0 auto; width: 44px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--fg); }
 .vd-transport .btnrow.icons .ib:hover { background: var(--hover); }

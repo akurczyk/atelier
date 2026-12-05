@@ -4,7 +4,7 @@
 // (or search + navigation) on top, the current video's actions and Up Next below, settings
 // folded away. Opening a video navigates in place (Alt: new window); Pop Out opens a small
 // floating player window. Footage and sound are generated live (lib/reels.js) — no network.
-import { h, rafThrottle, toast } from '../core/util.js';
+import { h, rafThrottle, toast, fmtShortcut } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
@@ -408,6 +408,12 @@ class Watch {
     const name = await this.ctx.prompt({ title: 'Rename Playlist', value: pl.name, ok: 'Rename' });
     if (name) { pl.name = name; library.commit('list'); this.ctx.setTitle(name); }
   }
+  async clearHistory() {
+    if (!await this.ctx.confirm({ title: 'Clear watch history?', message: 'The list of videos you watched and where you stopped in each are forgotten. This can’t be undone.', ok: 'Clear History', danger: true })) return;
+    L().history = []; L().progress = {};
+    library.commit('history');
+    toast('Watch history cleared');
+  }
   async deletePlaylist(pl) {
     if (!await this.ctx.confirm({ title: `Delete “${pl.name}”?`, message: 'The videos stay in the catalog.', ok: 'Delete', danger: true })) return;
     L().playlists = L().playlists.filter(p => p !== pl);
@@ -429,12 +435,14 @@ class Watch {
     return [
       { title: 'File', items: [
         { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('video', {}) },
+        { label: 'Open in New Window', icon: 'external', action: () => this.ctx.open('video', w ? { ...this.p, t: Math.floor(this.t || 0), play: false } : { ...this.p }) },
+        '-',
         { label: 'Pop Out Player', icon: 'pip', disabled: !w || this.p.pip, action: () => this.popOut() },
         { label: 'Copy Link', icon: 'link', disabled: !w, action: () => this.copyLink() },
       ] },
       { title: 'Go', items: [
-        { label: 'Back', icon: 'arrow-left', shortcut: 'Alt+ArrowLeft', disabled: this.idx <= 0, action: () => this.back() },
-        { label: 'Forward', icon: 'arrow-right', shortcut: 'Alt+ArrowRight', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
+        { label: 'Back', icon: 'arrow-left', shortcut: 'Mod+[', disabled: this.idx <= 0, action: () => this.back() },
+        { label: 'Forward', icon: 'arrow-right', shortcut: 'Mod+]', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
         '-',
         { label: 'Home', icon: 'home', action: () => this.go({ view: 'home' }) },
         { label: 'Subscriptions', icon: 'users', action: () => this.go({ view: 'subs' }) },
@@ -455,21 +463,21 @@ class Watch {
     return { title: 'Browse', fields: [
       { type: 'text', id: 'q', icon: 'search', placeholder: 'Search videos', value: view === 'search' ? this.p.q : '', onChange: q => { q = q.trim(); if (q && !(view === 'search' && q === this.p.q)) this.go({ view: 'search', q }); } },
       { type: 'buttons', id: 'nav', buttons: [
-        { icon: 'arrow-left', title: 'Back (Alt+←)', disabled: this.idx <= 0, action: () => this.back() },
-        { icon: 'arrow-right', title: 'Forward (Alt+→)', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
+        { icon: 'arrow-left', title: `Back (${fmtShortcut('Mod+[')})`, disabled: this.idx <= 0, action: () => this.back() },
+        { icon: 'arrow-right', title: `Forward (${fmtShortcut('Mod+]')})`, disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
       ] },
       { type: 'list', id: 'places', items: [
         { id: 'home', label: 'Home', icon: 'home', active: view === 'home', action: e => this.go({ view: 'home' }, { alt: e?.altKey }) },
         { id: 'subs', label: 'Subscriptions', icon: 'users', active: view === 'subs', action: e => this.go({ view: 'subs' }, { alt: e?.altKey }) },
         { id: 'library', label: 'Library', icon: 'layers', active: view === 'library' || view === 'list', action: e => this.go({ view: 'library' }, { alt: e?.altKey }) },
       ] },
+      { type: 'note', id: 'nav-hint', text: 'Alt-click opens in a new window.' },
     ] };
   }
   subsSection() {
     const subs = L().subs.map(channelById).filter(Boolean);
     return { title: 'Subscriptions', fields: [
       { type: 'list', id: 'subs', avatarSize: 22, empty: 'No subscriptions yet', items: subs.map(ch => ({ id: ch.id, label: ch.name, avatar: chAvatar(ch), active: this.p.view === 'channel' && this.p.ch === ch.id, action: e => this.go({ view: 'channel', ch: ch.id }, { alt: e?.altKey }) })) },
-      { type: 'note', id: 'subs-hint', text: 'Alt-click opens in a new window.' },
     ] };
   }
   settingsSections() {
@@ -483,7 +491,7 @@ class Watch {
       ] },
       { title: 'Watch History', collapsed: true, fields: [
         { type: 'toggle', id: 'hist-on', label: 'Keep watch history', value: p.historyOn, onChange: v => this.setPref('historyOn', v) },
-        { type: 'buttons', id: 'hist-clear', grow: true, buttons: [{ label: 'Clear History', icon: 'trash', danger: true, disabled: !L().history.length, action: () => { L().history = []; L().progress = {}; library.commit('history'); toast('Watch history cleared'); } }] },
+        { type: 'buttons', id: 'hist-clear', grow: true, buttons: [{ label: 'Clear History…', icon: 'trash', danger: true, disabled: !L().history.length, action: () => this.clearHistory() }] },
       ] },
     ];
   }
@@ -524,9 +532,9 @@ class Watch {
           ] },
           pl ? { type: 'buttons', id: 'pl-edit', grow: true, buttons: [
             { label: 'Rename…', icon: 'pencil', action: () => this.renamePlaylist(pl) },
-            { label: 'Delete', icon: 'trash', danger: true, action: () => this.deletePlaylist(pl) },
+            { label: 'Delete…', icon: 'trash', danger: true, action: () => this.deletePlaylist(pl) },
           ] } : null,
-          cur === 'history' ? { type: 'buttons', id: 'pl-clear', grow: true, buttons: [{ label: 'Clear History', icon: 'trash', danger: true, disabled: !ids.length, action: () => { L().history = []; library.commit('history'); } }] } : null,
+          cur === 'history' ? { type: 'buttons', id: 'pl-clear', grow: true, buttons: [{ label: 'Clear History…', icon: 'trash', danger: true, disabled: !ids.length, action: () => this.clearHistory() }] } : null,
           cur === 'later' ? { type: 'buttons', id: 'pl-clear-later', grow: true, buttons: [{ label: 'Remove All', icon: 'trash', danger: true, disabled: !ids.length, action: () => { L().later = []; library.commit('list'); } }] } : null,
         ] });
       }
@@ -538,8 +546,6 @@ class Watch {
     const v = this.v, ch = channelById(v.ch), p = P(), pip = this.p.pip;
     const liked = library.has('liked', v.id), later = library.has('later', v.id), subbed = library.has('subs', ch.id);
     const player = { title: 'Player', fields: [
-      { type: 'note', id: 'np', className: 'vd-np', text: v.title },
-      { type: 'note', id: 'np-sub', className: 'vd-np-sub', text: ch.name },
       { type: 'buttons', id: 'transport', className: 'vd-transport', buttons: [
         { icon: 'rotate-ccw', title: 'Back 10 seconds (J)', action: () => this.seek(this.t - 10) },
         { icon: 'play-pause', title: 'Play / Pause (Space)', primary: true, active: this.playing, action: () => this.toggle() },
@@ -551,6 +557,7 @@ class Watch {
       { type: 'toggle', id: 'cc', label: 'Captions', value: p.captions, onChange: x => this.setPref('captions', x) },
     ] };
     const sections = [player];
+    if (!pip) sections.push(this.browseSection()); // navigation stays in tier 1, right after the player
     if (pip) sections.push({ title: 'Mini Player', fields: [
       { type: 'buttons', id: 'mini', grow: true, buttons: [{ label: 'Open Full Page', icon: 'maximize', action: () => this.expand() }] },
     ] });
@@ -568,16 +575,14 @@ class Watch {
       { type: 'buttons', id: 'share', grow: true, buttons: [
         { label: 'Copy', icon: 'link', title: 'Copy a link at the current time', action: () => this.copyLink() },
         { label: 'Mail', icon: 'mail', title: 'Email a link', action: () => this.shareMail() },
-        { label: 'Message', icon: 'message', title: 'Send a link in Messages', action: () => this.shareMessage() },
+        { label: 'Message', icon: 'message-circle', title: 'Send a link in Messages', action: () => this.shareMessage() },
       ] },
       { type: 'select', id: 'share-to', label: 'To', value: this.shareTo, options: [{ value: '', label: 'Choose later' }, ...contacts.map(c => ({ value: c.id, label: c.name }))], onChange: id => { this.shareTo = id; } },
     ] });
     const next = related(v, 6);
     sections.push({ title: 'Up Next', fields: [
       { type: 'list', id: 'next', items: next.map(x => ({ id: x.id, label: x.title, sub: `${channelById(x.ch).name} · ${fmtTime(x.dur)}`, color: channelById(x.ch).color, action: e => this.go({ view: 'watch', v: x.id, pip, play: this.playing }, { alt: e?.altKey }) })) },
-      { type: 'note', id: 'next-hint', text: 'Alt-click opens in a new window.' },
     ] });
-    if (!pip) sections.push(this.browseSection());
     sections.push({ title: 'Details', collapsed: true, fields: [
       { type: 'info', id: 'details', rows: [
         ['Channel', ch.name], ['Published', new Date(Date.now() - v.days * 864e5).toLocaleDateString(undefined, { dateStyle: 'medium' })],

@@ -13,13 +13,87 @@ import { appIcon } from '../core/appicons.js';
 import { KIND_ICON } from '../core/payload.js';
 import { makeStore, newId, shortWhen } from './lib/store.js';
 import { handle, timers, suggestionsFor, docOfWindow, norm } from './lib/brain.js';
+import { formatCompanion, parseCompanion, companionName, isCompanionNode, companionTitle } from './lib/companionfile.js';
 
+// Preferences live in a small store; every chat is a file, Home/Companion/<Title>.companion
+// (lib/companionfile.js). A new chat is a draft in memory until you first ask something.
 const store = makeStore('assistant', () => ({ prefs: { tone: 'friendly', speed: 'normal', confirm: true, steps: true }, chats: [] }));
-const D = () => store.data;
-const P = () => D().prefs;
-const chatById = id => D().chats.find(c => c.id === id) || null;
+const P = () => store.data.prefs;
+const DIR = 'companion';
 const userMsgs = c => c.msgs.filter(m => m.role === 'user');
-const sorted = () => [...D().chats].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+
+vfs.registerFolder({
+  id: DIR, name: 'Companion',
+  fill(dir, add) {
+    const t = Date.now() - 864e5;
+    const chat = { created: t, msgs: [
+      { role: 'ai', text: 'Hi! I’m your Companion. What shall we do?', t, steps: [], chips: [] },
+      { role: 'user', text: 'Open Mail and Calendar side by side', att: [], t: t + 6e4 },
+      { role: 'ai', text: 'Done — Mail is on the left, Calendar on the right.', t: t + 6e4, steps: [
+        { state: 'ok', icon: 'mail', label: 'Opened Mail' }, { state: 'ok', icon: 'calendar', label: 'Opened Calendar' }, { state: 'ok', icon: 'grid', label: 'Placed them side by side' },
+      ], chips: [{ label: 'Do I have new mail?' }] },
+    ] };
+    add(dir, companionName('Open Mail and Calendar side by side'), { content: formatCompanion(chat), meta: { companion: true }, created: t, modified: t + 6e4 });
+  },
+});
+
+const cache = new Map();  // node id → { chat, text }: parsed once, re-parsed when the file changes
+const drafts = new Map(); // draft id → chat that has no file yet
+let migrated = false;
+function ensure() {
+  if (migrated) return;
+  migrated = true;
+  vfs.ensureFolder(DIR);
+  const old = store.data.chats || [];
+  if (!old.length) return;
+  // chats from before they were files: write each one out once
+  for (const c of old.filter(x => x.msgs?.some(m => m.role === 'user'))) {
+    vfs.create(DIR, companionName(c.title), { content: formatCompanion(c), meta: { companion: true } });
+  }
+  store.data.chats = [];
+  store.commit({ prefs: true });
+}
+function chatById(id) {
+  if (!id) return null;
+  if (drafts.has(id)) return drafts.get(id);
+  const n = vfs.get(id);
+  if (!isCompanionNode(n)) { cache.delete(id); return null; }
+  const hit = cache.get(id);
+  if (hit && hit.text === n.content) { hit.chat.title = companionTitle(n); hit.chat.updated = n.modified; return hit.chat; }
+  const p = parseCompanion(n.content);
+  const chat = { id, title: companionTitle(n), created: p.created || n.created, updated: n.modified, msgs: p.msgs };
+  if (!chat.msgs.length) chat.msgs.push(greeting());
+  cache.set(id, { chat, text: n.content });
+  return chat;
+}
+const isDraft = id => drafts.has(id);
+const allChats = () => { ensure(); return vfs.all().filter(isCompanionNode).map(n => chatById(n.id)).filter(Boolean); };
+const sorted = () => allChats().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+/** Write a chat to its file (a draft gets its file on the first question). */
+function save(c, detail = {}) {
+  if (isDraft(c.id)) {
+    if (!userMsgs(c).length) { bus.emit('companion', { chat: c.id, ...detail }); return; }
+    ensure();
+    vfs.ensureFolder(DIR);
+    const text = formatCompanion(c);
+    const draftId = c.id;
+    const n = vfs.create(DIR, companionName(c.title), { content: text, meta: { companion: true } });
+    drafts.delete(draftId);
+    c.id = n.id;
+    c.title = companionTitle(n);
+    cache.set(n.id, { chat: c, text });
+    bus.emit('companion', { chat: n.id, from: draftId, ...detail });
+    return;
+  }
+  const n = vfs.get(c.id);
+  if (!n) return;
+  const text = formatCompanion(c);
+  const hit = cache.get(c.id) || { chat: c };
+  hit.text = text;
+  cache.set(c.id, hit);
+  if (text !== n.content) vfs.write(c.id, text);
+  bus.emit('companion', { chat: c.id, ...detail });
+}
 const SPEED = { slow: [60, 650], normal: [26, 380], fast: [10, 160], instant: [0, 0] }; // [ms per token, ms per step]
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const undos = new Map(); // step id → undo function (in memory: undo doesn't survive a reload)
@@ -38,12 +112,10 @@ const GREETING = {
   concise: 'Companion ready. Ask me to open, arrange, write, file, schedule, send, play or change things.',
   playful: 'Hello hello! ✨ I’m your Companion — a little desk spirit with a lot of buttons. Windows, notes, music, mail, wallpapers… point me at it and poof.',
 };
+const greeting = () => ({ id: newId('a'), role: 'ai', text: GREETING[P().tone] || GREETING.friendly, steps: [], chips: [{ label: 'What can you do?' }, { label: 'Open Mail and Calendar side by side' }, { label: 'Write a note: buy oat milk' }, { label: 'Play something ambient' }], t: Date.now() });
 function makeChat() {
-  const c = { id: newId('chat'), title: '', created: Date.now(), updated: Date.now(), msgs: [
-    { id: newId('a'), role: 'ai', text: GREETING[P().tone] || GREETING.friendly, steps: [], chips: [{ label: 'What can you do?' }, { label: 'Open Mail and Calendar side by side' }, { label: 'Write a note: buy oat milk' }, { label: 'Play something ambient' }], t: Date.now(), fresh: true },
-  ] };
-  D().chats.push(c);
-  store.commit({ chat: c.id });
+  const c = { id: newId('draft'), title: '', created: Date.now(), updated: Date.now(), msgs: [{ ...greeting(), fresh: true }] };
+  drafts.set(c.id, c);
   return c;
 }
 
@@ -56,7 +128,7 @@ function fireTimer(t) {
     const busy = c.msgs.findIndex(x => x.pending);
     if (busy > 0) c.msgs.splice(busy - 1, 0, m); else c.msgs.push(m); // never between a question and its answer
     c.updated = Date.now();
-    store.commit({ chat: c.id, alert: true });
+    save(c, { alert: true });
   }
 }
 
@@ -80,6 +152,7 @@ class Assistant {
     this.pending = [];   // attachments waiting for the next message
     this.queue = [];
     this.q = '';
+    ensure();
     let c = chatById(params.id);
     if (!c && !params.new) {
       // reuse the most recent empty chat that isn't open in another window
@@ -103,7 +176,9 @@ class Assistant {
     el.append(this.root);
     this.log.addEventListener('click', e => this.onLogClick(e));
     this.off = [
-      store.on(d => { if (!this.busy && (!d.chat || d.chat === this.chatId || d.reset)) this.render(); this.ctx.refresh(); }),
+      bus.on('companion', d => { if (!this.busy && (!d.chat || d.chat === this.chatId || d.reset)) this.render(); this.ctx.refresh(); }),
+      bus.on('vfs', e => this.onVfs(e)),
+      store.on(() => { if (!this.busy) this.render(false); this.ctx.refresh(); }),
       bus.on('wm:change', () => { this.ctx.refresh(); if (!this.busy) this.render(false); }),
     ];
     this.tick = setInterval(() => { if (timers.length && this.ctx.isActive()) this.ctx.refresh(); }, 1000);
@@ -115,8 +190,19 @@ class Assistant {
     this.dead = true;
     this.off.forEach(f => f());
     clearInterval(this.tick);
-    const c = this.chat;
-    if (c && !userMsgs(c).length) { D().chats = D().chats.filter(x => x !== c); store.commit({}); }
+    if (isDraft(this.chatId)) drafts.delete(this.chatId);
+  }
+  /** The file changed outside Companion (edited, renamed, moved to Trash, deleted). */
+  onVfs(e) {
+    if (e.type === 'reset') { cache.clear(); migrated = false; }
+    const n = e.id && vfs.get(e.id);
+    if (e.type !== 'reset' && e.type !== 'remove' && !isCompanionNode(n)) return;
+    if (!this.busy && !isDraft(this.chatId)) {
+      if (!chatById(this.chatId)) { this.chatId = makeChat().id; this.render(); }
+      else if (e.id === this.chatId && cache.get(e.id)?.text !== n?.content) this.render(false);
+      else if (e.type === 'rename' && e.id === this.chatId) this.ctx.setTitle(this.chat.title);
+    }
+    this.ctx.refresh();
   }
   focus() { this.input.focus({ preventScroll: true }); }
   serialize() { return { id: this.chatId }; }
@@ -131,38 +217,40 @@ class Assistant {
     if (newWindow) { wm.open('assistant', { id }); return; }
     const old = this.chat;
     this.chatId = id;
-    if (old && old.id !== id && !userMsgs(old).length) D().chats = D().chats.filter(x => x !== old);
+    if (old && old.id !== id && isDraft(old.id)) drafts.delete(old.id);
     this.pending = [];
-    store.commit({ chat: id });
     this.render();
     this.emit();
     this.focus();
   }
   newChat() { wm.open('assistant', { new: true }); }
-  clearChat() {
+  /** Clears the transcript (keeps the greeting); undoable from the toast. */
+  clearChat(quiet = false) {
     const c = this.chat;
+    const before = c.msgs;
     c.msgs = c.msgs.slice(0, 1);
-    c.title = '';
     c.updated = Date.now();
-    store.commit({ chat: c.id });
+    save(c);
     this.render();
+    if (!quiet) toast('Chat cleared', { undo: () => { c.msgs = before; save(c); this.render(); } });
   }
   async deleteChat(id = this.chatId) {
     const c = chatById(id);
     if (!c) return;
-    if (userMsgs(c).length && P().confirm && !(await this.ctx.confirm({ title: `Delete “${c.title || 'New Chat'}”?`, message: 'The conversation will be removed.', ok: 'Delete', danger: true }))) return;
-    D().chats = D().chats.filter(x => x !== c);
+    if (!isDraft(id) && !(await this.ctx.confirm({ title: `Delete “${c.title || 'New Chat'}”?`, message: 'The chat file will be deleted. This can’t be undone.', ok: 'Delete', danger: true }))) return;
+    if (isDraft(id)) drafts.delete(id); else { cache.delete(id); vfs.remove(id); }
     wm.list().filter(w => w.appId === 'assistant' && w.inst.chatId === id && w.inst !== this).forEach(w => wm.close(w.id));
     if (id === this.chatId) { const next = sorted().find(x => !wm.list().some(w => w.appId === 'assistant' && w.inst.chatId === x.id)); this.chatId = (next || makeChat()).id; }
-    store.commit({});
     this.render();
+    this.ctx.refresh();
   }
   async deleteAll() {
-    if (!(await this.ctx.confirm({ title: 'Delete all chats?', message: `${D().chats.length} conversations will be removed. This can’t be undone.`, ok: 'Delete All', danger: true }))) return;
-    D().chats = [];
+    const files = vfs.all().filter(isCompanionNode);
+    if (!(await this.ctx.confirm({ title: 'Delete all chats?', message: `${files.length} chat files will be deleted. This can’t be undone.`, ok: 'Delete All', danger: true }))) return;
+    files.forEach(n => { cache.delete(n.id); vfs.remove(n.id); });
     wm.list().filter(w => w.appId === 'assistant' && w.inst !== this).forEach(w => wm.close(w.id));
     this.chatId = makeChat().id;
-    store.commit({ reset: true });
+    bus.emit('companion', { reset: true });
     this.render();
   }
 
@@ -183,16 +271,18 @@ class Assistant {
     if (!text && !att.length) return;
     const c = this.chat;
     c.msgs.push({ id: newId('u'), role: 'user', text, att, t: Date.now() });
-    if (!c.title) { c.title = (text || 'Summarise ' + (att[0]?.name || att[0]?.title || 'this')).replace(/\s+/g, ' ').slice(0, 44) + (text.length > 44 ? '…' : ''); this.ctx.setTitle(c.title); }
+    if (!c.title) c.title = (text || 'Summarise ' + (att[0]?.name || att[0]?.title || 'this')).replace(/\s+/g, ' ').slice(0, 44) + (text.length > 44 ? '…' : '');
     const msg = { id: newId('a'), role: 'ai', text: '', steps: [], chips: [], t: Date.now(), pending: true };
     c.msgs.push(msg);
     c.updated = Date.now();
+    save(c);              // a draft becomes a file here
+    this.chatId = c.id;
+    this.ctx.setTitle(c.title);
     this.busy = true;
     this.stopReq = false;
     this.sendBtn.classList.add('stop');
     this.sendBtn.replaceChildren(icon('square', 12, 2.6));
     this.sendBtn.title = 'Stop (Esc)';
-    store.commit({ chat: c.id });
     this.render();
     const [tok, stepMs] = SPEED[P().speed] || SPEED.normal;
     await sleep(stepMs ? 280 + stepMs * 0.6 : 0);
@@ -241,8 +331,8 @@ class Assistant {
     this.sendBtn.classList.remove('stop');
     this.sendBtn.replaceChildren(icon('arrow-up', 16, 2.4));
     this.sendBtn.title = 'Send (Enter)';
-    if (this.clearAfter) { this.clearAfter = false; this.clearChat(); }
-    store.commit({ chat: c.id });
+    if (this.clearAfter) { this.clearAfter = false; this.clearChat(true); }
+    save(c);
     if (!this.dead) { this.render(); if (this.ctx.isActive()) this.focus(); }
     const next = this.queue.shift();
     if (next) this.ask(...next);
@@ -267,7 +357,7 @@ class Assistant {
     await this.stream(msg, text, (SPEED[P().speed] || SPEED.normal)[0]);
     msg.chips = chips;
     this.busy = false;
-    store.commit({ chat: this.chatId });
+    save(this.chat);
     if (!this.dead) this.render();
   }
   undoStep(st) {
@@ -276,7 +366,7 @@ class Assistant {
     try { fn(); } catch (e) { console.warn('[assistant] undo failed', e); toast('Couldn’t undo that'); return false; }
     undos.delete(st.id);
     st.state = 'undone';
-    store.commit({ chat: this.chatId });
+    save(this.chat);
     return true;
   }
   undoLast(except) {
@@ -369,18 +459,27 @@ class Assistant {
 
   // ------------------------------------------------------------------ menus & inspector
   getMenu() {
-    return [{ title: 'Chat', items: [
-      { label: 'New Chat', icon: 'plus', shortcut: 'Alt+N', action: () => this.newChat(), pin: true },
+    const draft = isDraft(this.chatId);
+    return [{ title: 'File', items: [
+      { label: 'New Chat', icon: 'plus', shortcut: 'Alt+N', action: () => this.newChat() },
+      { label: 'Open in New Window', icon: 'external', disabled: draft, action: () => wm.open('assistant', { id: this.chatId }) },
+      '-',
+      { label: 'Show in Files', icon: 'folder', disabled: draft, action: () => this.ctx.reveal(this.chatId) },
+      '-',
+      { label: 'Delete Chat…', icon: 'trash', disabled: this.busy, action: () => this.deleteChat() },
+    ] }, { title: 'Edit', items: [
       { label: 'Undo Last Action', icon: 'rotate-ccw', disabled: this.busy, action: () => { const r = this.undoLast(); toast(r ? 'Undid: ' + r : 'Nothing to undo'); this.render(); } },
       { label: 'Stop Answering', icon: 'square', disabled: !this.busy, action: () => { this.stopReq = true; } },
       '-',
       { label: 'Clear Chat', icon: 'rotate-ccw', disabled: this.busy, action: () => this.clearChat() },
-      { label: 'Delete Chat…', icon: 'trash', disabled: this.busy, action: () => this.deleteChat() },
     ] }];
   }
   getInspector() {
     const q = norm(this.q.trim());
-    const list = sorted().filter(c => userMsgs(c).length || c.id === this.chatId).filter(c => !q || norm(c.title).includes(q) || c.msgs.some(m => norm(m.text).includes(q)));
+    const all = sorted();
+    const cur = this.chat;
+    if (isDraft(cur.id)) all.unshift(cur);
+    const list = all.filter(c => !q || norm(c.title).includes(q) || c.msgs.some(m => norm(m.text).includes(q)));
     const last = c => [...c.msgs].reverse().find(m => m.text && !m.pending);
     const win = contextWindow();
     const doc = docOfWindow(win);
@@ -390,12 +489,13 @@ class Assistant {
     const fmtLeft = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`; };
     const sections = [
       // 1 · always open: chats
-      { title: 'Chats', action: { icon: 'plus', title: 'New chat in a new window (Alt+N)', action: () => this.newChat() }, fields: [
+      { title: 'Chats', action: { icon: 'plus', title: 'New Chat (Alt+N)', action: () => this.newChat() }, fields: [
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search chats', onInput: v => { this.q = v; this.emit(); } },
         { type: 'list', id: 'chats', maxRows: 7, empty: q ? 'No chats match' : 'No chats yet',
           items: list.map(c => ({ id: c.id, label: c.title || 'New Chat', sub: shortWhen(c.updated) + (last(c) ? ' · ' + last(c).text.replace(/\*\*|[•\n]/g, ' ').replace(/\s+/g, ' ').slice(0, 60) : ''),
             icon: c.id === this.chatId ? 'sparkle' : 'message-circle', active: c.id === this.chatId, action: e => this.show(c.id, e?.altKey),
-            actions: [{ icon: 'trash', title: 'Delete chat', action: () => this.deleteChat(c.id) }] })) },
+            actions: [{ icon: 'trash', title: 'Delete…', danger: true, action: () => this.deleteChat(c.id) }] })) },
+        { type: 'note', id: 'alt', text: 'Alt-click opens in a new window.' },
       ] },
       // 2 · open: what to ask, and what Companion sees
       { title: 'Try Asking', fields: [
@@ -420,9 +520,16 @@ class Assistant {
         { type: 'toggle', id: 'steps', label: 'Show the steps it takes', value: P().steps, onChange: v => { P().steps = v; store.commit({ prefs: true }); } },
       ] },
       { title: 'History', collapsed: true, fields: [
-        { type: 'info', id: 'hist', rows: [['Chats', D().chats.filter(c => userMsgs(c).length).length], ['Your messages', D().chats.reduce((a, c) => a + userMsgs(c).length, 0)], ['This chat started', new Date(this.chat.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })]] },
-        { type: 'buttons', id: 'histb', grow: true, buttons: [
+        { type: 'info', id: 'hist', rows: [
+          ['File', isDraft(cur.id) ? 'Saved when you first ask' : vfs.pathOf(cur.id).replace(/^\//, '')],
+          ['Chats', all.filter(c => !isDraft(c.id)).length], ['Your messages', all.reduce((a, c) => a + userMsgs(c).length, 0)],
+          ['This chat started', new Date(cur.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })]] },
+        { type: 'buttons', id: 'histf', grow: true, buttons: [
+          { label: 'Show in Files', icon: 'folder', disabled: isDraft(cur.id), action: () => this.ctx.reveal(this.chatId) },
           { label: 'Clear Chat', icon: 'rotate-ccw', disabled: this.busy, action: () => this.clearChat() },
+        ] },
+        { type: 'buttons', id: 'histb', grow: true, buttons: [
+          { label: 'Delete…', icon: 'trash', danger: true, disabled: this.busy, action: () => this.deleteChat() },
           { label: 'Delete All…', icon: 'trash', danger: true, action: () => this.deleteAll() },
         ] },
       ] },

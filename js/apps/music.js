@@ -7,7 +7,7 @@
 // actions, Your Collections and Up Next, and collapsed Playback, Equalizer and Song Info.
 // One global player is shared by all Music windows; closing the window that started playback
 // stops it. Drag songs, albums or playlists onto one of your playlist windows to add them.
-import { h, rafThrottle, toast } from '../core/util.js';
+import { h, rafThrottle, toast, fmtShortcut } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { dnd } from '../core/dnd.js';
 import { player, EQ_PRESETS } from './lib/synth.js';
@@ -297,7 +297,7 @@ class Music {
     if (c.tracks.length) nodes.push(this.trackList(c.tracks, { src: id, thumbs: true, album: true, editable: editable ? id : null }));
     else nodes.push(h('div', { class: 'mu-empty mu-dropzone' }, icon('list-music', 30, 1.5),
       h('strong', null, c.liked ? 'Songs you like appear here' : 'Let’s find something for your playlist'),
-      h('span', null, c.liked ? 'Select a song and choose ♥ Like in the inspector — or drag songs here.' : 'Search in the inspector, then drag songs, albums or playlists onto this window — or select a song anywhere and use Add to.')));
+      h('span', null, c.liked ? 'Select a song and choose Like in the inspector — or drag songs here.' : 'Search in the inspector, then drag songs, albums or playlists onto this window — or select a song anywhere and use Add to.')));
     if (editable && c.tracks.length) nodes.push(h('div', { class: 'mu-foot' }, 'Drag songs to reorder them. Drop songs, albums or playlists here to add them.'));
     else if (!c.liked && !editable && c.tracks.length) {
       const artists = [...new Set(c.tracks.map(t => t.artistId))].slice(0, 12);
@@ -352,7 +352,7 @@ class Music {
         h('header', { class: 'mu-hello' }, h('div', { class: 'mu-kind' }, 'Collection'), h('h1', null, 'Your Library'),
           h('div', { class: 'mu-facts' }, `${songs(lib.liked.length)} liked · ${lib.playlists.length} playlists · ${albums.length} albums · ${artists.length} artists`)),
         f === 'all' || f === 'playlists' ? sec('Playlists', pls, 'No playlists yet.') : null,
-        f === 'all' || f === 'albums' ? sec('Albums', albums, 'Save albums with ♥ Save in the inspector.') : null,
+        f === 'all' || f === 'albums' ? sec('Albums', albums, 'Save albums with Save in the inspector.') : null,
         f === 'all' || f === 'artists' ? sec('Artists', artists, 'Follow artists from their page.') : null,
       ],
     };
@@ -561,12 +561,13 @@ class Music {
     const p = player.prefs, st = this.sel && trackById(this.sel);
     return [
       { title: 'File', items: [
-        { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('music', { view: this.view }) },
-        { label: 'New Playlist', icon: 'list-music', action: () => this.newPlaylist() },
+        { label: 'New Playlist', icon: 'plus', shortcut: 'Alt+N', action: () => this.newPlaylist() },
+        { label: 'Open in New Window', icon: 'external', action: () => this.ctx.open('music', { view: this.view }) },
+        ...(this.view.v === 'playlist' && collection(this.view.id)?.user ? ['-', { label: 'Delete Playlist…', icon: 'trash', action: () => this.deletePlaylist(this.view.id) }] : []),
       ] },
       { title: 'Go', items: [
-        { label: 'Back', icon: 'arrow-left', shortcut: 'Alt+[', disabled: this.hi === 0, action: () => this.back() },
-        { label: 'Forward', icon: 'arrow-right', shortcut: 'Alt+]', disabled: this.hi >= this.hist.length - 1, action: () => this.forward() },
+        { label: 'Back', icon: 'arrow-left', shortcut: 'Mod+[', disabled: this.hi === 0, action: () => this.back() },
+        { label: 'Forward', icon: 'arrow-right', shortcut: 'Mod+]', disabled: this.hi >= this.hist.length - 1, action: () => this.forward() },
         '-',
         { label: 'Home', icon: 'home', checked: this.view.v === 'home', action: () => this.go({ v: 'home' }) },
         { label: 'Search', icon: 'search', checked: this.view.v === 'search', action: () => this.go({ v: 'search', q: '' }) },
@@ -610,7 +611,7 @@ class Music {
         format: x => t ? `${fmtTime(x)}  ·  −${fmtTime(dur - x)}` : '0:00', onChange: x => P.seek(x) },
       { type: 'slider', id: 'vol', label: 'Volume', min: 0, max: 100, value: p.volume, default: 45, unit: '%', onInput: x => P.setPref('volume', x) },
       { type: 'buttons', id: 'np-act', grow: true, className: 'mu-np-act', buttons: [
-        { label: '♥ Like', title: 'Like the playing song (Alt+L)', disabled: !t, active: !!t && lib.isLiked(t.id), action: () => this.likeSong(t) },
+        { label: 'Like', icon: 'heart', title: 'Like the playing song (Alt+L)', disabled: !t, active: !!t && lib.isLiked(t.id), action: () => this.likeSong(t) },
         { label: 'Go to Album', icon: 'disc', disabled: !t, action: () => t && this.openId(t.album) },
       ] },
     ] });
@@ -620,8 +621,8 @@ class Music {
         onInput: q => { clearTimeout(this.searchT); this.searchT = setTimeout(() => this.search(q), 140); },
         onChange: q => { clearTimeout(this.searchT); if (q.trim() && !(this.view.v === 'search' && this.view.q.trim() === q.trim())) this.search(q); } },
       { type: 'buttons', id: 'nav', className: 'mu-nav', buttons: [
-        { icon: 'arrow-left', title: 'Back (Alt+[)', disabled: this.hi === 0, action: () => this.back() },
-        { icon: 'arrow-right', title: 'Forward (Alt+])', disabled: this.hi >= this.hist.length - 1, action: () => this.forward() },
+        { icon: 'arrow-left', title: `Back (${fmtShortcut('Mod+[')})`, disabled: this.hi === 0, action: () => this.back() },
+        { icon: 'arrow-right', title: `Forward (${fmtShortcut('Mod+]')})`, disabled: this.hi >= this.hist.length - 1, action: () => this.forward() },
         { label: 'Home', icon: 'home', active: v.v === 'home', action: () => this.go({ v: 'home' }) },
         { label: 'Library', icon: 'layers', active: v.v === 'library', action: () => this.go({ v: 'library' }) },
       ] },
@@ -639,7 +640,7 @@ class Music {
           { label: 'Play Next', icon: 'list-music', disabled: t?.id === st.id, action: () => this.playNext(st.id) },
         ] },
         { type: 'buttons', id: 'sel-go', grow: true, buttons: [
-          { label: '♥ Like', title: 'Like (Alt+L)', active: lib.isLiked(st.id), action: () => this.likeSong(st) },
+          { label: 'Like', icon: 'heart', title: 'Like (Alt+L)', active: lib.isLiked(st.id), action: () => this.likeSong(st) },
           { label: 'Artist', icon: 'user', title: 'Go to Artist', disabled: v.v === 'artist' && v.id === st.artistId, action: () => this.openId(st.artistId) },
           { label: 'Album', icon: 'disc', title: 'Go to Album', disabled: v.v === 'album' && v.id === st.album, action: () => this.openId(st.album) },
         ] },
@@ -658,7 +659,7 @@ class Music {
       { label: 'Play', icon: 'play', primary: true, disabled: !collection(id)?.tracks.length, action: () => this.playId(id) },
       { label: 'Shuffle', icon: 'shuffle', disabled: !collection(id)?.tracks.length, action: () => this.playId(id, true) },
     ] });
-    const saveBtn = id => ({ label: '♥ Save', title: 'Save to Your Library', active: lib.isSaved(id),
+    const saveBtn = id => ({ label: 'Save', icon: 'heart', title: 'Save to Your Library', active: lib.isSaved(id),
       action: () => { const on = lib.toggleSave(id); toast(on ? `Saved “${c.title}” to Your Library` : `Removed “${c.title}” from Your Library`); } });
     if (v.v === 'album' && c) {
       sections.push({ title: 'Album', fields: [
@@ -675,7 +676,7 @@ class Music {
       fields.push(playRow(v.id));
       if (!c.user && !c.liked) fields.push({ type: 'buttons', id: 'doc-keep', grow: true, buttons: [saveBtn(v.id)] });
       if (!c.user) fields.push(this.addToField('doc-add', () => collection(v.id).tracks.map(x => x.id)));
-      if (c.user) fields.push({ type: 'buttons', id: 'doc-del', grow: true, buttons: [{ label: 'Delete Playlist', icon: 'trash', danger: true, action: () => this.deletePlaylist(v.id) }] });
+      if (c.user) fields.push({ type: 'buttons', id: 'doc-del', grow: true, buttons: [{ label: 'Delete Playlist…', icon: 'trash', danger: true, action: () => this.deletePlaylist(v.id) }] });
       sections.push({ title: 'Playlist', fields });
     } else if (v.v === 'artist' && c) {
       sections.push({ title: 'Artist', fields: [
@@ -697,14 +698,13 @@ class Music {
 
     // your collections
     const cols = ['liked', ...lib.playlists.map(x => x.id), ...lib.saved].filter(id => collection(id));
-    sections.push({ title: 'Your Collections', action: { icon: 'plus', title: 'New Playlist', action: () => this.newPlaylist() }, fields: [
+    sections.push({ title: 'Your Collections', action: { icon: 'plus', title: 'New Playlist (Alt+N)', action: () => this.newPlaylist() }, fields: [
       { type: 'list', id: 'cols', maxRows: 9, items: cols.map(id => {
         const cc = collection(id), info = cardInfo(id);
         return { id, label: info.title, sub: cc.kind === 'album' ? 'Album · ' + cc.artist : cc.liked ? songs(cc.tracks.length) : cc.user ? 'Playlist · ' + songs(cc.tracks.length) : 'Playlist',
           color: cc.colors?.[cc.kind === 'album' ? 1 : 0], active: v.id === id, badge: P.source === id && P.playing ? '♪' : '',
           action: e => this.openId(id, e) };
       }) },
-      { type: 'buttons', id: 'cols-new', grow: true, buttons: [{ label: 'New Playlist', icon: 'plus', action: () => this.newPlaylist() }] },
       { type: 'note', id: 'cols-hint', text: 'Alt-click opens in a new window. Drag songs and albums onto a playlist window to add them.' },
     ] });
 

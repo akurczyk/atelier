@@ -977,7 +977,7 @@ function resolveDoc(phrase, agent) {
 }
 def('summarize', (s, raw) => { const m = /\b(?:summari[sz]e|summary of|give me (?:a |the )?summary of|tl;?dr|sum up|recap|digest|podsumuj|streszcz\w*|streść)\b\s*(?:of\s+)?(.*)$/d.exec(s) || /^(?:what(?:'s| is) (?:this|it|that|the (?:document|email|file)) about)(.*)$/d.exec(s); return m ? { q: trimQ(cut(m, raw, 1)) } : null; }, async ({ q }, agent) => {
   const d = resolveDoc(q, agent);
-  if (!d) { agent.say(q ? `I couldn’t find “${q}”. Drop the file on this chat, or open it first.` : 'Summarise what? Drop a file or link on this chat, or open a document and ask again.'); agent.chips(['Summarise Welcome.doc', 'Summarise my inbox']); return; }
+  if (!d) { agent.say(q ? `I couldn’t find “${q}”. Drop the file on this chat, or open it first.` : 'Summarise what? Drop a file or link on this chat, or open a document and ask again.'); const sample = vfs.get('welcome'); agent.chips([...(sample ? [`Summarise ${sample.name}`] : []), 'Summarise my inbox']); return; }
   if (d.image) { agent.say(`**${esc(d.title)}** is a picture — ${vfs.imageSize(d.node).w}×${vfs.imageSize(d.node).h}. I can’t see images, but I can open it for you.`); agent.chips([{ label: 'Open it', ask: `open ${d.title}` }]); return; }
   if (d.url && !d.text) {
     let host = d.url; try { const u = new URL(d.url); host = u.hostname.replace(/^www\./, ''); const t = decodeURIComponent(u.pathname.split('/').pop() || '').replace(/_/g, ' '); if (t) host += ` — “${t}”`; } catch { /* keep */ }

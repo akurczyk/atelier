@@ -247,8 +247,6 @@
 .st-getsheet .st-getprice { margin-top: 4px; font-weight: 700; color: var(--accent); }
 
 /* ---- inspector bits ---- */
-.st-insp-name { font-size: var(--fs-lg); font-weight: 650; color: var(--fg); }
-.st-insp-sub { font-size: var(--fs-xs); color: var(--fg-3); margin-top: -6px; }
 .st-insp-stars .seg button { font-size: 17px; line-height: 1; color: #f5a524; }
 .st-insp-stars .seg button.on { background: transparent; box-shadow: none; }
 .st-insp-stars .seg button.on ~ button, .st-insp-stars .seg:not(:has(.on)) button { color: color-mix(in srgb, var(--fg) 25%, transparent); }

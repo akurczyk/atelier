@@ -4,7 +4,7 @@
 // history (Alt: a new window). The window shows only content; every control lives in the
 // inspector: Browse on top, then the current app's actions (Get, Wish List, Share, Rate), then
 // Information, Version History and Store Settings folded away. Data: lib/store-catalog.js.
-import { h, rafThrottle, toast } from '../core/util.js';
+import { h, rafThrottle, toast, fmtShortcut } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { avatar } from '../core/inspector.js';
 import { dnd } from '../core/dnd.js';
@@ -403,11 +403,13 @@ class Store {
     return [
       { title: 'File', items: [
         { label: 'New Window', icon: 'plus', shortcut: 'Alt+N', action: () => this.ctx.open('store', { view: 'today' }) },
+        { label: 'Open in New Window', icon: 'external', action: () => this.ctx.open('store', { ...this.p }) },
+        '-',
         { label: 'Copy Link', icon: 'link', disabled: !a, action: () => this.copyLink() },
       ] },
       { title: 'Go', items: [
-        { label: 'Back', icon: 'arrow-left', shortcut: 'Alt+ArrowLeft', disabled: this.idx <= 0, action: () => this.back() },
-        { label: 'Forward', icon: 'arrow-right', shortcut: 'Alt+ArrowRight', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
+        { label: 'Back', icon: 'arrow-left', shortcut: 'Mod+[', disabled: this.idx <= 0, action: () => this.back() },
+        { label: 'Forward', icon: 'arrow-right', shortcut: 'Mod+]', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
         '-',
         { label: 'Today', icon: 'sun', action: () => this.go({ view: 'today' }) },
         { label: 'Categories', icon: 'grid', action: () => this.go({ view: 'categories' }) },
@@ -419,7 +421,7 @@ class Store {
         { label: 'On Wish List', icon: 'bookmark', disabled: !a, checked: !!a && isWished(a.id), action: () => this.wish() },
         '-',
         { label: 'Share by Mail', icon: 'mail', disabled: !a, action: () => this.shareMail() },
-        { label: 'Share in Messages', icon: 'message', disabled: !a, action: () => this.shareMessage() },
+        { label: 'Share in Messages', icon: 'message-circle', disabled: !a, action: () => this.shareMessage() },
       ] },
     ];
   }
@@ -430,8 +432,8 @@ class Store {
     return { title: 'Browse', fields: [
       { type: 'text', id: 'q', icon: 'search', placeholder: 'Search apps', value: view === 'search' ? this.p.q : '', onChange: q => { q = q.trim(); if (q && !(view === 'search' && q === this.p.q)) this.go({ view: 'search', q }); } },
       { type: 'buttons', id: 'nav', buttons: [
-        { icon: 'arrow-left', title: 'Back (Alt+←)', disabled: this.idx <= 0, action: () => this.back() },
-        { icon: 'arrow-right', title: 'Forward (Alt+→)', disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
+        { icon: 'arrow-left', title: `Back (${fmtShortcut('Mod+[')})`, disabled: this.idx <= 0, action: () => this.back() },
+        { icon: 'arrow-right', title: `Forward (${fmtShortcut('Mod+]')})`, disabled: this.idx >= this.hist.length - 1, action: () => this.forward() },
       ] },
       { type: 'list', id: 'places', items: [
         { id: 'today', label: 'Today', icon: 'sun', active: view === 'today' || view === 'story', action: e => this.go({ view: 'today' }, { alt: e?.altKey }) },
@@ -439,6 +441,7 @@ class Store {
         { id: 'charts', label: 'Top Charts', icon: 'list-ordered', active: view === 'charts', action: e => this.go({ view: 'charts', kind: this.p.kind || 'free' }, { alt: e?.altKey }) },
         { id: 'wish', label: 'Wish List', icon: 'bookmark', badge: S().wish.length || '', active: view === 'wish', action: e => this.go({ view: 'wish' }, { alt: e?.altKey }) },
       ] },
+      { type: 'note', id: 'nav-hint', text: 'Alt-click opens in a new window.' },
     ] };
   }
   settingsSection() {
@@ -447,14 +450,13 @@ class Store {
       { type: 'toggle', id: 'hide-paid', label: 'Hide paid apps', value: !!p.hidePaid, onChange: v => this.setPref('hidePaid', v) },
       { type: 'select', id: 'age', label: 'Age ratings up to', value: p.ageLimit || '17+', options: ['4+', '9+', '12+', '17+'].map(x => ({ value: x, label: x })), onChange: v => this.setPref('ageLimit', v) },
       { type: 'toggle', id: 'auto-wish', label: 'Get adds to Wish List', value: !!p.autoWish, onChange: v => this.setPref('autoWish', v) },
-      { type: 'buttons', id: 'clear', grow: true, buttons: [{ label: 'Clear Wish List', icon: 'trash', danger: true, disabled: !S().wish.length, action: () => this.clearWish() }] },
+      { type: 'buttons', id: 'clear', grow: true, buttons: [{ label: 'Clear Wish List…', icon: 'trash', danger: true, disabled: !S().wish.length, action: () => this.clearWish() }] },
       { type: 'note', id: 'set-note', text: 'Nothing here can be installed: every app is fictional.' },
     ] };
   }
   categoriesSection(active = '') {
     return { title: 'Categories', fields: [
       { type: 'list', id: 'cats', items: CATEGORIES.map(c => ({ id: c.id, label: c.name, icon: c.icon, active: c.id === active, action: e => this.go({ view: 'category', cat: c.id }, { alt: e?.altKey }) })) },
-      { type: 'note', id: 'cats-hint', text: 'Alt-click opens in a new window.' },
     ] };
   }
   getInspector() {
@@ -477,7 +479,7 @@ class Store {
       { type: 'segmented', id: 'wsort', label: 'Sort by', value: this.wishSort, options: [{ value: 'recent', label: 'Recent' }, { value: 'name', label: 'Name' }, { value: 'price', label: 'Price' }], onChange: v => { this.wishSort = v; this.rerender(); } },
       { type: 'buttons', id: 'wacts', grow: true, buttons: [
         { label: 'Mail', icon: 'mail', title: 'Share your Wish List by Mail', disabled: !S().wish.length, action: () => this.shareWishList() },
-        { label: 'Clear', icon: 'trash', danger: true, disabled: !S().wish.length, action: () => this.clearWish() },
+        { label: 'Clear Wish List…', icon: 'trash', danger: true, disabled: !S().wish.length, action: () => this.clearWish() },
       ] },
     ] });
     else if (view === 'developer') sections.push({ title: 'Developer', fields: [
@@ -491,8 +493,6 @@ class Store {
     const contacts = sortedContacts();
     return [
       { title: 'This App', fields: [
-        { type: 'note', id: 'app-name', className: 'st-insp-name', text: a.name },
-        { type: 'note', id: 'app-sub', className: 'st-insp-sub', text: `${a.dev} · ${priceLabel(a)}${a.iap ? ' · In-App Purchases' : ''}` },
         { type: 'buttons', id: 'get', grow: true, buttons: [
           { label: a.price ? `Buy ${priceLabel(a)}` : 'Get', icon: 'download', primary: true, title: 'Try to install (spoiler: it’s fictional)', action: () => this.get() },
           { label: 'Wish List', icon: 'bookmark', active: wished, title: wished ? 'Remove from your Wish List' : 'Add to your Wish List', action: () => this.wish() },
@@ -500,14 +500,14 @@ class Store {
       ] },
       { title: 'Share', fields: [
         { type: 'buttons', id: 'share', grow: true, buttons: [
-          { label: 'Mail', icon: 'mail', title: 'Email a link', action: () => this.shareMail() },
-          { label: 'Message', icon: 'message', title: 'Send a link in Messages', action: () => this.shareMessage() },
           { label: 'Copy', icon: 'link', title: 'Copy a link', action: () => this.copyLink() },
+          { label: 'Mail', icon: 'mail', title: 'Email a link', action: () => this.shareMail() },
+          { label: 'Message', icon: 'message-circle', title: 'Send a link in Messages', action: () => this.shareMessage() },
         ] },
         { type: 'select', id: 'share-to', label: 'To', value: this.shareTo, options: [{ value: '', label: 'Choose later' }, ...contacts.map(c => ({ value: c.id, label: c.name }))], onChange: id => { this.shareTo = id; } },
         { type: 'note', id: 'share-hint', text: 'Or drag the app onto Mail, Messages or Notes.' },
       ] },
-      { title: 'Rate & Review', fields: [
+      { title: 'Rate & Review', collapsed: true, fields: [
         { type: 'segmented', id: 'stars', label: stars ? 'Your rating' : 'Tap to rate', value: String(stars), className: 'st-insp-stars', options: [1, 2, 3, 4, 5].map(n => ({ value: String(n), label: '★', title: `${n} star${n > 1 ? 's' : ''}` })), onChange: v => this.rate(+v) },
         { type: 'textarea', id: 'review', label: mine ? 'Update your review' : 'Write a review', placeholder: 'What do you like about it?', rows: 3, value: this.draft, onInput: x => { this.draft = x; } },
         { type: 'buttons', id: 'post', grow: true, buttons: [{ label: 'Post Review', icon: 'send', action: () => this.postReview() }] },

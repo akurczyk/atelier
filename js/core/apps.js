@@ -30,6 +30,7 @@ export function appForNode(node) {
   if (!node) return 'files';
   if (node.kind === 'image' && node.meta?.drawing) return 'draw'; // drawings stay editable
   if (node.kind === 'text' && node.meta?.note) return 'notes';     // notes open in Notes
+  if (node.meta?.companion) return 'assistant';                   // Companion chats
   return { dir: 'files', image: 'viewer', pdf: 'viewer', doc: 'editor', text: 'editor', link: 'browser',
     contact: 'contacts', event: 'calendar', mail: 'mail', chat: 'messages' }[node.kind] || 'editor';
 }
