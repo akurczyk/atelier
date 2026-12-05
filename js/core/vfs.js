@@ -20,10 +20,24 @@ export function kindFromName(name) {
   if (['svg', 'png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';
   if (['doc', 'html', 'rtf'].includes(ext)) return 'doc';
   if (['url', 'webloc'].includes(ext)) return 'link';
+  if (ext === 'pdf') return 'pdf';
+  if (['vcf', 'contact'].includes(ext)) return 'contact';
+  if (['ics', 'event'].includes(ext)) return 'event';
+  if (ext === 'eml') return 'mail';
+  if (ext === 'chat') return 'chat';
   return 'text';
 }
 
-export const KIND_LABEL = { dir: 'Folder', doc: 'Document', text: 'Plain Text', image: 'Image', link: 'Web Link' };
+export const KIND_LABEL = {
+  dir: 'Folder', doc: 'Document', text: 'Plain Text', image: 'Image', link: 'Web Link',
+  pdf: 'PDF Document', contact: 'Contact Card', event: 'Calendar Event', mail: 'Mail Message', chat: 'Conversation',
+};
+
+// Folders that apps keep their documents in (Home/Contacts, Home/Mail…). An app's module
+// registers its folder with a `fill(folderId, add)` seeder; the folder is created with the
+// sample content on a fresh file system, or later on demand via vfs.ensureFolder(id).
+// `add(parentId, name, props)` creates a node without announcing it (used while seeding).
+const folders = new Map();
 
 function mk(parent, name, props = {}) {
   const now = Date.now() - Math.floor(Math.random() * 1e9);
@@ -31,7 +45,7 @@ function mk(parent, name, props = {}) {
     id: props.id || uid(props.type === 'dir' ? 'd' : 'f'),
     name, type: props.type || 'file', parent,
     kind: props.type === 'dir' ? 'dir' : (props.kind || kindFromName(name)),
-    content: props.content ?? '', url: props.url, tags: props.tags || [], meta: props.meta || {},
+    content: props.content ?? '', url: props.url, src: props.src, tags: props.tags || [], meta: props.meta || {},
     created: props.created || now, modified: props.modified || now,
   };
   if (n.type === 'dir') n.children = [];
@@ -59,7 +73,17 @@ function seed() {
   mk(dl.id, 'NeXTSTEP — Wikipedia.url', { url: 'https://en.wikipedia.org/wiki/NeXTSTEP' });
   mk(dl.id, 'Xerox Star — Wikipedia.url', { url: 'https://en.wikipedia.org/wiki/Xerox_Star' });
   mk(dl.id, 'Aqua (user interface).url', { url: 'https://en.wikipedia.org/wiki/Aqua_(user_interface)' });
+  for (const id of folders.keys()) makeFolder(id);
   persist();
+}
+
+function makeFolder(id) {
+  const f = folders.get(id);
+  if (!f) return null;
+  const parent = nodes[f.parent] ? f.parent : 'root';
+  const dir = mk(parent, f.name, { type: 'dir', id, tags: f.tags, meta: f.meta });
+  f.fill?.(dir.id, (p, name, props = {}) => mk(p, name, props));
+  return dir;
 }
 
 export const vfs = {
@@ -75,6 +99,15 @@ export const vfs = {
     sampleNotes.forEach(([name, content, meta], i) => mk(f.id, name, { content, meta: { note: true, ...meta }, modified: Date.now() - i * 5e6 }));
     emit('create', f.id);
     return f;
+  },
+  /** Register an app folder: { id, name, parent = 'root', fill(folderId, add) }. */
+  registerFolder(spec) { folders.set(spec.id, { parent: 'root', ...spec }); },
+  /** The registered folder `id`, created (with its sample content) if it is missing. */
+  ensureFolder(id) {
+    if (nodes[id]) return nodes[id];
+    const dir = makeFolder(id);
+    if (dir) emit('create', dir.id);
+    return dir;
   },
   get: id => nodes[id] || null,
   root: () => nodes.root,
@@ -173,8 +206,15 @@ export const vfs = {
     if (n.type === 'dir') return n.children.reduce((s, c) => s + this.size(c), 0);
     return new Blob([n.content || n.url || '']).size;
   },
+  /** URL of a file's bytes: an asset (`src`) or its content as a data: URL. */
+  fileURL(n) {
+    if (!n) return '';
+    if (n.src) return n.src;
+    return n.kind === 'image' ? this.imageURL(n) : 'data:text/plain;charset=utf-8,' + encodeURIComponent(n.content || '');
+  },
   imageURL(n) {
     if (!n) return '';
+    if (n.src) return n.src;
     if (/^data:/.test(n.content)) return n.content;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(n.content || '');
   },

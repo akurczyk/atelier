@@ -5,7 +5,7 @@ import { vfs } from './vfs.js';
 import { apps } from './apps.js';
 import { appIcon } from './appicons.js';
 
-export const KIND_ICON = { dir: 'folder', doc: 'file-text', text: 'note', image: 'image', link: 'link' };
+export const KIND_ICON = { dir: 'folder', doc: 'file-text', text: 'note', image: 'image', link: 'link', pdf: 'file-text', contact: 'contact', event: 'calendar', mail: 'mail', chat: 'message-circle' };
 
 export function payloadLabel(p) {
   if (!p) return '';
