@@ -114,7 +114,7 @@ function render() {
   badge.classList.toggle('has-app', !!app);
   titleEl.textContent = win ? win.title : 'Desktop';
   titleEl.title = titleEl.textContent;
-  const colorName = WINDOW_COLORS.find(c => c.color === win?.color)?.name || (win?.color ? 'Custom' : 'No color');
+  const colorName = WINDOW_COLORS.find(c => c.color === win?.color)?.name || 'No color';
   const chip = win ? h('button', { class: 'color-chip' + (win.color ? '' : ' uncolored'), style: { '--gc': win.color || 'transparent' }, title: 'Window color — click to change' }, h('span', { class: 'dot' }), colorName) : null;
   chip?.addEventListener('click', () => wm.colorPopover(win.id, chip));
   const unread = app ? 0 : unreadCount();

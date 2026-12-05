@@ -1,7 +1,7 @@
 // The desktop as a document: Home/Desktop rendered spatially on the wallpaper, below the windows
 // (a layer inside #workspace). Icons sit at remembered positions (stored props `x`, `y`, in px from
-// the workspace's top-left, snapped to a grid); new items fill free cells from the top-right, like
-// the Finder, keeping the bottom-left (clock, colour filter) clear.
+// the workspace's top-left, snapped to a grid); new items fill free cells from the top-left, row by
+// row (left to right), keeping the bottom strip (colour filter) clear.
 // Click / Mod-click / Shift-click / rubber band select; drag moves icons (or drops them on windows,
 // folders and the Dock: file payloads); files dropped from elsewhere move into Home/Desktop at the
 // drop point; double-click or Enter opens; arrows move the selection; Delete moves to the Trash.
@@ -67,9 +67,9 @@ const posOf = ({ c, r }) => ({ x: PAD + c * CW, y: PAD + r * CH });
 const key = ({ c, r }) => c + ':' + r;
 const stored = n => (typeof n.props?.x === 'number' && typeof n.props?.y === 'number' ? { x: n.props.x, y: n.props.y } : null);
 
-/** Free cells in Finder order: columns from the right, top to bottom. */
+/** Free cells in reading order: rows from the top, left to right. */
 function* freeCells(taken) {
-  for (let c = cols() - 1; c >= 0; c--) for (let r = 0; r < rows(); r++) { const k = key({ c, r }); if (!taken.has(k)) yield { c, r }; }
+  for (let r = 0; r < rows(); r++) for (let c = 0; c < cols(); c++) { const k = key({ c, r }); if (!taken.has(k)) yield { c, r }; }
 }
 /** The nearest free cell to `cell` (spiralling outwards). */
 function nearestFree(cell, taken) {
@@ -106,7 +106,7 @@ function thumb(n) {
   if (F.nodeThumb) { try { return F.nodeThumb(n, 46); } catch (e) { console.error(e); } }
   return icon(n.type === 'dir' ? 'folder' : KIND_ICON[n.kind] || 'file', 46, 1.3);
 }
-const label = n => (n.kind === 'link' || n.kind === 'windowset' || n.kind === 'notice' ? n.name.replace(/\.\w+$/, '') : n.name);
+const label = n => n.name; // full names, extension included (as everywhere except the Launcher)
 
 function render() {
   if (!layer) return;

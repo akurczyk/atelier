@@ -43,6 +43,8 @@ simplified and all their data is fake. See README.md for the user-facing tour.
    - Rounded, no frame. Only the **title bar** carries the window color: grey by default, or the
      user's color set from the color chip next to the app name in the panel (or by right-clicking
      the title bar).
+   - Window colours and colour tags share ONE palette in rainbow order (`js/core/colors.js`:
+     red, orange, yellow, green, teal, blue, purple, pink, graphite). No custom colours.
    - macOS-style traffic lights on the left; the title is centred.
    - Minimize flies the window into the Dock.
 6. **Dock** (right edge, vertically centred, only as tall as its content):

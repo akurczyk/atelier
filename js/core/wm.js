@@ -1,6 +1,7 @@
 // Window manager: floating windows (maximize on demand), move, resize, edge/corner snap
 // zones, magnetic edges, per-window colors, focus & z-order.
 // The desktop starts empty on every load: window layout is not persisted.
+import { COLORS, colorEntry } from './colors.js';
 import { h, uid, clamp } from './util.js';
 import { bus } from './bus.js';
 import { settings } from './settings.js';
@@ -16,12 +17,8 @@ import { isInternalLink, openLink } from './links.js';
 import { restoreWindowSet } from './windowsets.js';
 import { openNotice } from './notify.js';
 
-/** Colors a window can wear (null = no color). */
-export const WINDOW_COLORS = [
-  { color: '#3b82f6', name: 'Blue' }, { color: '#8b5cf6', name: 'Purple' }, { color: '#ec4899', name: 'Pink' },
-  { color: '#ef4444', name: 'Red' }, { color: '#f97316', name: 'Orange' }, { color: '#eab308', name: 'Yellow' },
-  { color: '#10b981', name: 'Green' }, { color: '#06b6d4', name: 'Teal' }, { color: '#64748b', name: 'Graphite' },
-];
+/** Colors a window can wear (null = no color): the shared palette, also used for colour tags. */
+export const WINDOW_COLORS = COLORS;
 
 const wins = new Map();
 let ws, preview, zTop = 10, activeId = null;
@@ -155,6 +152,7 @@ function updateColorLook(win) {
 }
 
 function setColor(id, color) {
+  color = color ? colorEntry(color)?.color || null : null; // palette colours only
   const win = wins.get(id);
   if (!win || win.color === (color || null)) return;
   win.color = color || null;
@@ -172,15 +170,9 @@ function colorPopover(id, anchor) {
     b.addEventListener('click', () => { setColor(id, c); closePopover(); });
     return b;
   };
-  // the color wheel: any custom color
-  const wheelInput = h('input', { type: 'color', value: win.color || '#7c8cff', 'aria-label': 'Custom color' });
-  const known = WINDOW_COLORS.some(c => c.color === win.color);
-  const wheel = h('label', { class: 'color-custom' + (win.color && !known ? ' active' : ''), title: 'Custom color' }, wheelInput);
-  wheelInput.addEventListener('input', () => setColor(id, wheelInput.value));
-  wheelInput.addEventListener('change', () => closePopover());
   showPopover(anchor, h('div', null,
     h('div', { class: 'color-pop-title' }, 'Window color'),
-    h('div', { class: 'swatches' }, sw(null, 'No color'), WINDOW_COLORS.map(c => sw(c.color, c.name)), wheel)),
+    h('div', { class: 'swatches' }, sw(null, 'No color'), WINDOW_COLORS.map(c => sw(c.color, c.name)))),
   { placement: 'bottom', className: 'color-pop' });
 }
 

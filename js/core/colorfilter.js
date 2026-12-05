@@ -55,7 +55,8 @@ function render() {
   const items = [];
   if (used.length) {
     if (hasNone) items.push(btn('none', 'No color'));
-    used.forEach(c => items.push(btn(c, WINDOW_COLORS.find(x => x.color === c)?.name || 'Custom color')));
+    // in palette (rainbow) order
+    WINDOW_COLORS.filter(x => used.includes(x.color)).forEach(x => items.push(btn(x.color, x.name)));
   }
   if (sel.size) {
     const clear = h('button', { class: 'cf-clear', title: 'Show all windows' }, 'All');

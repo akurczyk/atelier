@@ -10,6 +10,7 @@
 //
 // vfs.children(id) is the raw tree (what move/remove work on); vfs.list(id) is what a folder
 // shows: real children plus mounts placed in it, a smart folder's results, a mount's entries.
+import { COLORS } from './colors.js';
 import { load, save, remove as removeKey } from './storage.js';
 import { idb } from './idb.js';
 import { bus } from './bus.js';
@@ -19,12 +20,7 @@ import { parseQuery, matches as qmatches, norm, impliedProps } from './query.js'
 import { registerBuiltins, htmlText } from './extractors.js';
 export { parseQuery, norm, isStructured } from './query.js';
 
-export const TAG_COLORS = [
-  { id: 'red', color: '#ef4444', name: 'Red' }, { id: 'orange', color: '#f97316', name: 'Orange' },
-  { id: 'yellow', color: '#eab308', name: 'Yellow' }, { id: 'green', color: '#22c55e', name: 'Green' },
-  { id: 'blue', color: '#3b82f6', name: 'Blue' }, { id: 'purple', color: '#a855f7', name: 'Purple' },
-  { id: 'gray', color: '#8e8e93', name: 'Gray' },
-];
+export const TAG_COLORS = COLORS; // the shared palette (js/core/colors.js)
 
 const SCHEMA = 2;          // 2: properties, smart folders (upgradeHome adds the demo content)
 let nodes = {};
