@@ -69,9 +69,9 @@ async function boot(page) {
   await page.waitForFunction(() => window.__atelierBooted === true, null, { timeout: STEP_TIMEOUT });
   const ms = await page.evaluate(() => window.__atelierBootMs);
   await page.evaluate(async dark => {
-    const { wm } = await import('/js/core/wm.js');
+    const { wm } = await import('./js/core/wm.js');
     wm.list().forEach(w => wm.close(w.id)); // the welcome document
-    if (dark) (await import('/js/core/settings.js')).settings.set('theme', 'dark');
+    if (dark) (await import('./js/core/settings.js')).settings.set('theme', 'dark');
   }, DARK);
   await page.waitForTimeout(300);
   return ms;
@@ -100,7 +100,7 @@ async function checkApp(browser, app) {
 
     if (!await step('open', async () => {
       const r = await page.evaluate(async id => {
-        const { wm } = await import('/js/core/wm.js');
+        const { wm } = await import('./js/core/wm.js');
         const win = wm.open(id, {});
         if (!win) return { err: 'wm.open returned null' };
         window.__chk = win.id;
@@ -112,7 +112,7 @@ async function checkApp(browser, app) {
 
     await step('render', async () => {
       const r = await page.evaluate(async () => {
-        const { wm } = await import('/js/core/wm.js');
+        const { wm } = await import('./js/core/wm.js');
         const win = wm.get(window.__chk);
         if (!win) return { err: 'window disappeared after opening' };
         const failed = win.body.querySelector('.app-error');
@@ -133,7 +133,7 @@ async function checkApp(browser, app) {
 
     await step('api', async () => {
       const r = await page.evaluate(async () => {
-        const { wm } = await import('/js/core/wm.js');
+        const { wm } = await import('./js/core/wm.js');
         const win = wm.get(window.__chk); const inst = win.inst; const out = [];
         const call = (name, fn, check) => {
           try { const v = fn(); const bad = check?.(v); if (bad) out.push(`${name}: ${bad}`); }
@@ -151,7 +151,7 @@ async function checkApp(browser, app) {
 
     await step('contextmenu', async () => {
       const box = await page.evaluate(async () => {
-        const { wm } = await import('/js/core/wm.js');
+        const { wm } = await import('./js/core/wm.js');
         const b = wm.get(window.__chk).body.getBoundingClientRect();
         return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
       });
@@ -162,23 +162,23 @@ async function checkApp(browser, app) {
     });
 
     await step('minimize', async () => {
-      await page.evaluate(async () => { const { wm } = await import('/js/core/wm.js'); wm.minimize(window.__chk); });
+      await page.evaluate(async () => { const { wm } = await import('./js/core/wm.js'); wm.minimize(window.__chk); });
       await page.waitForTimeout(600);
-      await page.evaluate(async () => { const { wm } = await import('/js/core/wm.js'); wm.unminimize(window.__chk); });
+      await page.evaluate(async () => { const { wm } = await import('./js/core/wm.js'); wm.unminimize(window.__chk); });
       await page.waitForTimeout(600);
     });
 
     await step('overview', async () => {
-      await page.evaluate(async () => (await import('/js/core/overview.js')).overview.open());
+      await page.evaluate(async () => (await import('./js/core/overview.js')).overview.open());
       await page.waitForTimeout(600);
-      await page.evaluate(async () => (await import('/js/core/overview.js')).overview.close());
+      await page.evaluate(async () => (await import('./js/core/overview.js')).overview.close());
       await page.waitForTimeout(500);
     });
 
     await step('theme', async () => {
-      await page.evaluate(async t => (await import('/js/core/settings.js')).settings.set('theme', t), DARK ? 'light' : 'dark');
+      await page.evaluate(async t => (await import('./js/core/settings.js')).settings.set('theme', t), DARK ? 'light' : 'dark');
       await page.waitForTimeout(400);
-      await page.evaluate(async t => (await import('/js/core/settings.js')).settings.set('theme', t), DARK ? 'dark' : 'light');
+      await page.evaluate(async t => (await import('./js/core/settings.js')).settings.set('theme', t), DARK ? 'dark' : 'light');
       await page.waitForTimeout(300);
     });
 
@@ -188,9 +188,9 @@ async function checkApp(browser, app) {
     });
 
     await step('close', async () => {
-      await page.evaluate(async () => { const { wm } = await import('/js/core/wm.js'); wm.close(window.__chk); });
+      await page.evaluate(async () => { const { wm } = await import('./js/core/wm.js'); wm.close(window.__chk); });
       await page.waitForTimeout(400);
-      const left = await page.evaluate(async () => (await import('/js/core/wm.js')).wm.get(window.__chk) ? 1 : 0);
+      const left = await page.evaluate(async () => (await import('./js/core/wm.js')).wm.get(window.__chk) ? 1 : 0);
       if (left) throw new Error('window still open after close');
     });
   } catch (e) {
@@ -216,7 +216,7 @@ try {
   try { bootMs = await boot(page); }
   catch (e) { sink.push({ phase: 'boot', type: 'step', text: e.message.split('\n')[0] }); }
   appList = bootMs == null ? [] : await page.evaluate(async () => {
-    const { apps } = await import('/js/core/apps.js');
+    const { apps } = await import('./js/core/apps.js');
     return Object.entries(apps).map(([key, a]) => ({ id: a?.id || key, key, name: a?.name || key }));
   });
   await ctx.close();
