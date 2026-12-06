@@ -1,7 +1,7 @@
 // System settings: one source of truth, applied as CSS variables.
 import { load, save } from './storage.js';
 import { bus } from './bus.js';
-import { wallpaperCSS } from './wallpapers.js';
+import { wallpaperCSS, wallpapers } from './wallpapers.js';
 
 export const defaults = {
   theme: 'light',          // light | dark | auto
@@ -19,6 +19,7 @@ export const defaults = {
 };
 
 let state = { ...defaults, ...load('settings', {}) };
+if (!wallpapers[state.wallpaper]) state.wallpaper = defaults.wallpaper; // a picture that was removed
 const mq = window.matchMedia('(prefers-color-scheme: dark)');
 mq.addEventListener?.('change', () => { if (state.theme !== 'auto') return; apply(); bus.emit('settings', { key: 'theme', value: 'auto' }); });
 

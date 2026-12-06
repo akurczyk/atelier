@@ -52,6 +52,7 @@ export function desktopItems(e) {
     '-',
     { label: settings.resolvedTheme() === 'dark' ? 'Light Appearance' : 'Dark Appearance', icon: settings.resolvedTheme() === 'dark' ? 'sun' : 'moon', action: () => settings.set('theme', settings.resolvedTheme() === 'dark' ? 'light' : 'dark') },
     { label: 'Change Desktop Picture…', icon: 'image', action: () => wm.open('settings', { section: 'wallpaper' }) },
+    { label: 'About Atelier', icon: 'info', action: () => import('../apps/about.js').then(m => m.openAbout()) },
     '-',
     { label: 'Focus Mode', icon: 'eye', shortcut: focusMode.KEY, checked: focusMode.isOn(), disabled: !focusMode.isOn() && !wm.visible().length, action: () => focusMode.toggle() },
     ...objectMenuItems(null),

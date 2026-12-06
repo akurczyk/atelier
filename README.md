@@ -11,6 +11,11 @@ On start the desktop shows a single window: the welcome document (`Home/Desktop/
 opened in Preview), which explains the idea, its history from the Xerox Star through the Lisa and
 NeXTSTEP, and the interface. Turn it off in Settings → Startup.
 
+**Try it online:** https://akurczyk.github.io/atelier/ · made by [akurczyk](https://github.com/akurczyk)
+([LinkedIn](https://www.linkedin.com/in/akurczyk)). The desktop picture “Tiger” is by
+[Basic Apple Guy](https://www.basicappleguy.com), used with his permission. *About Atelier*
+(the Desktop menu, or right-click the desktop) has the credits.
+
 ## Everything is a document
 
 Personal data are ordinary, human-readable files you can browse in Files, `cat` in the Terminal,
@@ -151,7 +156,7 @@ Settings has *Reduce transparency*; animations respect `prefers-reduced-motion`.
 
 ## Apps
 
-28 apps. App icons are drawn in code (`js/core/appicons.js` or the app's `iconSpec`): a squircle
+29 apps. App icons are drawn in code (`js/core/appicons.js` or the app's `iconSpec`): a squircle
 tile in one colour per app with a flat white glyph.
 
 **Documents and files**
@@ -227,9 +232,10 @@ tile in one colour per app with a flat white glyph.
 - **Terminal** — a mock shell over the file system: `ls cd cat open find grep wc tree…`, pipes
   (`ls | grep doc | wc -l`), redirection (`>`, `>>`), variables, `.sh` scripts, and `query`,
   `props`, `setprop` for properties.
+- **About Atelier** (`about`) — what Atelier is, who made it, credits and links.
 - **Calculator** — a small floating window; history, memory, unit conversion, functions.
 - **Settings** — Appearance (theme, accent, text size, animations, reduce transparency), Wallpaper
-  (generated pictures with light and dark variants, the Tiger photo, a solid colour), Layout &
+  (Tiger by [Basic Apple Guy](https://www.basicappleguy.com) and generated pictures, all with light and dark variants, or a solid colour), Layout &
   Material, Hot Corners, Startup, Storage.
 - **App Store** (`store`) — a catalogue of **fictional** apps that can't be installed: Today,
   Categories, Top Charts, app pages, a Wish List, *Notify Me When Available*; mounted as
@@ -321,6 +327,7 @@ reports console errors per app (`--app=a,b`, `--dark`, `--shots=dir`, `--json`).
 ## Licence
 
 Atelier is free software under the GNU General Public License, version 3 or later (`LICENSE`).
-The default desktop picture is not covered by the GPL, and the line icons derive from Lucide (ISC);
-see `NOTICE.md`. `IDEAS.md` collects ideas for where to take it next. The welcome PDF is built by
+The default desktop picture “Tiger” is by [Basic Apple Guy](https://www.basicappleguy.com) and
+used with permission — it is not covered by the GPL. The line icons derive from Lucide (ISC), the
+map outlines from Natural Earth (public domain); see `NOTICE.md`. `IDEAS.md` collects ideas for where to take it next. The welcome PDF is built by
 `node tools/makedoc.mjs` from `tools/doc/`.

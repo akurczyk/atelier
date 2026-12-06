@@ -91,6 +91,7 @@ function desktopMenu() {
       { label: 'Save Window Set…', icon: 'layers', disabled: !wm.list().length, action: () => saveWindowSet({ win: null }) },
       { label: 'Open Files', icon: 'folder', action: () => wm.open('files', { id: 'root' }) },
       { label: 'Settings', icon: 'settings', action: () => wm.open('settings', {}) },
+      { label: 'About Atelier', icon: 'info', action: () => import('../apps/about.js').then(m => m.openAbout()) },
     ],
   };
 }

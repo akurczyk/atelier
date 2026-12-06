@@ -64,7 +64,7 @@ def('textsize', s => {
 });
 const MOODS = [
   [/\b(aqua|blue|ribbons?|niebiesk\w*)\b/, 'aqua-ribbons'], [/\b(sea|water|ocean|waves?|tide|morze|ocean)\b/, 'tide'],
-  [/\b(sunset|evening|warm|dusk|zachod\w*)\b/, 'evening-sea'], [/\b(dark|black|space|stars?|galaxy|night|ciemn\w*)\b/, 'nebula'],
+  [/\b(sunset|evening|warm|dusk|zachod\w*)\b/, 'evening-sea'], [/\b(dark|black|night|ciemn\w*)\b/, 'graphite-folds'],
   [/\b(gr[ae]y|minimal|graphite|silver|szar\w*)\b/, 'graphite-folds'], [/\b(green|hills?|spring|grass|nature|meadow|zielon\w*)\b/, 'rolling-hills'],
   [/\b(mountains?|dawn|sunrise|morning|gory)\b/, 'first-light'], [/\b(flowers?|colou?rful|bloom|petals?|kwiat\w*)\b/, 'bloom'],
   [/\b(tiger|classic|retro)\b/, 'tiger'], [/\b(ember|fire|orange|red|lava)\b/, 'ember-waves'],

@@ -85,6 +85,12 @@ const GLYPHS = {
     glyph: c => `<path d="${GEAR}" fill="${W}" stroke="${W}" stroke-width="1" stroke-linejoin="round"/>`
       + `<circle cx="16" cy="16" r="3.1" fill="${c}"/>`,
   },
+  about: {
+    color: '#2f7cf6',
+    glyph: c => `<path d="M11.4 7.2H18.2L22.6 11.6V23.4A1.6 1.6 0 0 1 21 25H11.4A1.6 1.6 0 0 1 9.8 23.4V8.8A1.6 1.6 0 0 1 11.4 7.2Z" fill="${W}"/>`
+      + `<path d="M18.2 7.2V10.2A1.4 1.4 0 0 0 19.6 11.6H22.6" fill="none" stroke="${c}" stroke-width="1.1" opacity=".5"/>`
+      + `<circle cx="16.2" cy="14.6" r="2.3" fill="${c}"/><path d="M12.4 21.6C12.4 19.2 14.1 18 16.2 18S20 19.2 20 21.6Z" fill="${c}"/>`,
+  },
   calculator: {
     color: '#ee7a30',
     glyph: c => `<rect x="8.5" y="6.5" width="15" height="19" rx="2.6" fill="${W}"/>`

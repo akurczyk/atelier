@@ -73,20 +73,6 @@ function aqua(dark) {
   return doc(`<ellipse cx="1050" cy="330" rx="760" ry="420" fill="url(#sheen)"/><g filter="url(#soft)" opacity="${dark ? 0.22 : 0.3}">${glow}</g>${body}`, defs, sky('bg'));
 }
 
-/** Nebula: violet and teal clouds glowing in deep space. */
-function nebula() {
-  const r = rng(1234);
-  const clouds = [
-    [520, 420, 620, 260, -18, '#7b2cbf', 0.7], [880, 520, 720, 300, -12, '#c2185b', 0.5], [1120, 380, 560, 240, -25, '#3a0ca3', 0.75],
-    [700, 600, 520, 200, 8, '#4361ee', 0.55], [1250, 620, 480, 220, -30, '#0fa3b1', 0.45], [400, 300, 380, 180, -40, '#f72585', 0.22],
-    [960, 450, 300, 120, -15, '#ffd6ff', 0.28], [760, 470, 220, 90, -20, '#ffffff', 0.18],
-  ].map(([cx, cy, rx, ry, a, c, o], i) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${a} ${cx} ${cy})" fill="url(#n${i})" opacity="${o}"/>`);
-  const defs = rad('bg', [[0, '#120c2e'], [0.6, '#070616'], [1, '#020208']], 0.55, 0.45, 0.8) +
-    ['#7b2cbf', '#c2185b', '#3a0ca3', '#4361ee', '#0fa3b1', '#f72585', '#ffd6ff', '#ffffff'].map((c, i) => rad('n' + i, [[0, c], [0.45, c, 0.55], [1, c, 0]])).join('') +
-    rad('star', [[0, '#fff'], [0.15, '#eef', 0.8], [1, '#ccd', 0]]);
-  const bright = Array.from({ length: 9 }, () => `<circle cx="${f(r() * 1600)}" cy="${f(r() * 1000)}" r="${f(6 + r() * 8)}" fill="url(#star)"/>`).join('');
-  return doc(clouds.join('') + stars(99, 340, 1000, '#fff', false) + bright, defs, sky('bg'));
-}
 
 /** First Light: layered mountain ranges in morning haze (light) or blue hour (dark). */
 function mountains(dark) {
@@ -208,9 +194,13 @@ const lazy = (fn, arg) => { let v; return () => (v ??= fn(arg)); };
 const dyn = (name, fn) => ({ name, css: lazy(fn, false), cssDark: lazy(fn, true) });
 
 export const wallpapers = {
-  tiger: { name: 'Tiger', css: 'url("assets/tiger.jpg") center / cover no-repeat, #3f7fdc', thumb: 'url("assets/tiger-thumb.jpg") center / cover' },
+  tiger: {
+    name: 'Tiger',
+    css: 'url("assets/tiger.jpg") center / cover no-repeat, #3f7fdc', thumb: 'url("assets/tiger-thumb.jpg") center / cover',
+    // made with tools/darken.mjs from tiger.jpg
+    cssDark: 'url("assets/tiger-dark.jpg") center / cover no-repeat, #142554', thumbDark: 'url("assets/tiger-dark-thumb.jpg") center / cover',
+  },
   'aqua-ribbons': dyn('Aqua Ribbons', aqua),
-  nebula: { name: 'Nebula', css: lazy(nebula) },
   'first-light': dyn('First Light', mountains),
   'rolling-hills': dyn('Rolling Hills', hills),
   tide: dyn('Tide', tide),

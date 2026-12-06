@@ -6,14 +6,18 @@ the License, or (at your option) any later version. See `LICENSE`.
 
 Exceptions and third-party material:
 
-## Desktop picture (`assets/tiger.jpg`, `assets/tiger-thumb.jpg`)
+## Desktop picture (`assets/tiger*.jpg`)
 
-The default desktop picture is a modified version of the "macOS Tiger" wallpaper by
-Basic Apple Guy (https://www.basicappleguy.com/basicappleblog/macos-tiger), itself a remix of
-the default desktop picture of Apple's Mac OS X 10.4 Tiger. Its author publishes no licence for
-it. It is **not** covered by the GPL and is included for the time being only as a placeholder:
-replace it (Settings → Wallpaper offers several generated alternatives), or obtain the author's
-permission, before redistributing Atelier.
+The default desktop picture "Tiger" is by **Basic Apple Guy** (https://www.basicappleguy.com),
+from his "macOS Tiger" wallpaper (https://www.basicappleguy.com/basicappleblog/macos-tiger),
+itself a remix of the default desktop picture of Apple's Mac OS X 10.4 Tiger. It is included,
+in a modified form and with a dark version made from it (`tools/darken.mjs`), **with the
+author's permission**. It is **not** covered by the GPL: don't reuse it outside Atelier without
+asking him.
+
+## Map outlines (`js/apps/lib/earth-land.js`)
+
+Simplified from Natural Earth 1:50m land (https://www.naturalearthdata.com), public domain.
 
 ## Line icons (`js/core/icons.js`, `js/core/inspector.js`)
 

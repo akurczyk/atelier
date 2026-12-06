@@ -35,9 +35,10 @@ import weather from '../apps/weather.js';
 import voicememos from '../apps/voicememos.js';
 import archive from '../apps/archive.js';
 import fontbook from '../apps/fontbook.js';
+import about from '../apps/about.js';
 
 export const apps = { files, editor, browser, viewer, draw, mail, messages, calendar, notes, contacts, music, video, assistant, terminal, settings: settingsApp, calculator, store,
-  photos, sheets, slides, reader, maps, tasks, clock, weather, voicememos, archive, fontbook };
+  photos, sheets, slides, reader, maps, tasks, clock, weather, voicememos, archive, fontbook, about };
 
 /** The app a node opens in. Virtual nodes (mounts) name theirs in `node.open.app`. */
 export function appForNode(node) {
