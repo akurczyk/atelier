@@ -1,5 +1,6 @@
-// A stylised vector map drawn locally — no tiles from the network. The world is generated from
-// noise in Web-Mercator coordinates: land and water (coasts, lakes, a river), parks, a warped grid
+// A stylised vector map drawn locally — no tiles from the network. The continents are the real
+// ones (Natural Earth outlines in earth-land.js, rasterised once into a soft land mask); noise adds
+// coastline detail as you zoom in, plus lakes, a river, parks, a warped grid
 // of main roads, straight side streets and blocks of buildings as you zoom in, district names,
 // and a few real city names as anchors. Known places pull the land towards them, so pins never
 // end up in the sea. Tiles are rendered into a small cache of canvases and composited per frame.
@@ -8,7 +9,46 @@
 //   map.setAnchors([{ lat, lon }]); map.setStyle('day'|'night'|'mono')
 //   map.view = { x, y, z }  (world 0…1, zoom)  · map.project(lat, lon) → { x, y } (screen px)
 //   map.unproject(px, py) → { lat, lon } · map.zoomAt(px, py, dz) · map.panBy(dx, dy) · map.flyTo(lat, lon, z)
+import { LAND } from './earth-land.js';
+
 const TILE = 256;
+
+// ---- the land mask: an equirectangular raster of the outlines, blurred so it reads as a smooth field
+const MW = 2048, MH = 1024;
+let MASK = null;
+function landMask() {
+  if (MASK) return MASK;
+  const cv = document.createElement('canvas'); cv.width = MW; cv.height = MH;
+  const g = cv.getContext('2d');
+  const path = new Path2D();
+  for (const ring of LAND.split(';')) {
+    const v = ring.split(',').map(Number);
+    let x = 0, y = 0;
+    for (let i = 0; i < v.length; i += 2) {
+      x += v[i]; y += v[i + 1];
+      const px = (x / 10 + 180) / 360 * MW, py = (90 - y / 10) / 180 * MH;
+      i ? path.lineTo(px, py) : path.moveTo(px, py);
+    }
+    path.closePath();
+  }
+  g.fillStyle = '#000'; g.fill(path, 'evenodd');
+  const out = document.createElement('canvas'); out.width = MW; out.height = MH;
+  const o = out.getContext('2d');
+  o.filter = 'blur(1.5px)'; o.drawImage(cv, 0, 0);
+  const px = o.getImageData(0, 0, MW, MH).data;
+  MASK = new Float32Array(MW * MH);
+  for (let i = 0; i < MASK.length; i++) MASK[i] = px[i * 4 + 3] / 255;
+  return MASK;
+}
+/** 0 (sea) … 1 (land) at a lon/lat, bilinear. */
+function landAt(lon, lat) {
+  const m = landMask();
+  const fx = ((lon + 180) / 360) * MW - 0.5, fy = Math.max(0, Math.min(MH - 1.001, ((90 - lat) / 180) * MH - 0.5));
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+  const X = i => ((i % MW) + MW) % MW;
+  const a = m[y0 * MW + X(x0)], b = m[y0 * MW + X(x0 + 1)], c = m[(y0 + 1) * MW + X(x0)], d = m[(y0 + 1) * MW + X(x0 + 1)];
+  return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+}
 const STYLES = {
   day: { land: '#f1eee8', water: '#a8cfee', waterLine: '#8fbde3', park: '#cfe6c1', block: '#e3ded4', street: '#ffffff', road: '#fde3a2', roadCase: '#ebc26b', label: '#5f5d66', city: '#2b2a30', halo: 'rgba(255,255,255,.85)' },
   night: { land: '#1f2329', water: '#11283a', waterLine: '#1b3a52', park: '#1f3527', block: '#272c33', street: '#323843', road: '#6b5630', roadCase: '#4a3c22', label: '#9aa0aa', city: '#d8dbe0', halo: 'rgba(15,17,20,.85)' },
@@ -135,7 +175,10 @@ export class PlaceMap {
   }
   /** > 0 is water. fmax limits detail to what the zoom can show. */
   water(x, y, fmax) {
-    const land = fbm(x, y, 7, fmax, 11) - 0.08 + 0.9 * this.near(x, y, 0.0009) + 0.5 * this.near(x, y, 0.004);
+    const { lon, lat } = fromWorld(((x % 1) + 1) % 1, y);
+    const m = landAt(lon, lat);
+    const edge = Math.sqrt(Math.max(0, 1 - Math.abs(2 * m - 1))); // detail only along the coasts
+    const land = (m - 0.5) * 1.6 + (edge > 0 ? 0.75 * edge * fbm(x, y, 512, fmax, 11) : 0) + 0.6 * this.near(x, y, 0.0009);
     let w = -land;
     if (fmax > 1500) {
       const keep = this.near(x, y, 0.00008);
@@ -161,7 +204,7 @@ export class PlaceMap {
     const g = cv.getContext('2d');
     g.scale(dpr, dpr);
     g.fillStyle = S.land; g.fillRect(0, 0, TILE, TILE);
-    const G = 32, step = TILE / G, fmax = 16 * n;
+    const G = z < 7 ? 64 : 32, step = TILE / G, fmax = 16 * n;
     const wx = px => (tx + px / TILE) / n, wy = py => (ty + py / TILE) / n;
     const field = fn => { const v = new Float32Array((G + 1) * (G + 1)); for (let j = 0; j <= G; j++) for (let i = 0; i <= G; i++) v[j * (G + 1) + i] = fn(wx(i * step), wy(j * step)); return v; };
     const W = field((x, y) => this.water(x, y, fmax));

@@ -7,7 +7,7 @@ active window and its selection. Underneath is a **property file system** in the
 Xerox Star: everything is a document, every document has properties, anything can be found by a
 query, and the Star's generic keys (Show Properties, Move, Copy, Again) work on any object.
 
-On start the desktop shows a single window: the welcome document (`Home/Documents/Atelier.pdf`,
+On start the desktop shows a single window: the welcome document (`Home/Desktop/Atelier.pdf`,
 opened in Preview), which explains the idea, its history from the Xerox Star through the Lisa and
 NeXTSTEP, and the interface. Turn it off in Settings → Startup.
 

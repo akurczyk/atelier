@@ -723,7 +723,7 @@ class Viewer {
   }
 }
 
-/** The welcome document: Home/Documents/Atelier.pdf, created once per profile. */
+/** The welcome document: Home/Desktop/Atelier.pdf, created once per profile. */
 export const WELCOME_PDF = { id: 'atelier-pdf', name: 'Atelier.pdf', src: 'assets/docs/Atelier.pdf' };
 
 export default {

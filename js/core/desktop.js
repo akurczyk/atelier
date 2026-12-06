@@ -24,11 +24,7 @@ const CW = 92, CH = 96, PAD = 10, BOTTOM_CLEAR = 64;
 
 vfs.registerFolder({
   id: DESK, name: 'Desktop',
-  fill(dir, add) {
-    add(dir, 'Inbox notes.txt', { content: 'Inbox notes\n\n- Reply to Priya about the essay deadline\n- Book the climbing wall for Thursday (Tomás)\n- Sunday lunch at Inês’ at 1 — bring Jonas’ book\n- Ask Maya: week numbers in the calendar? (no)\n' });
-    add(dir, 'Atelier Studio.url', { kind: 'link', url: 'https://example.com/', props: { host: 'example.com' } });
-    add(dir, 'Sketches', { type: 'dir' });
-  },
+  fill() {}, // starts empty apart from the welcome document Atelier.pdf (js/main.js)
 });
 
 let layer, sel = new Set(), anchor = null, els = new Map(), move = null;

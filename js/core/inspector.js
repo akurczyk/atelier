@@ -189,7 +189,8 @@ function build(f) {
     case 'color': {
       const swatches = f.swatches || SWATCHES;
       const custom = h('input', { type: 'color', value: toHex(f.value), 'aria-label': 'Custom color' });
-      const customWrap = h('span', { class: 'color-custom', title: 'Custom color' }, custom);
+      // custom: false — only the swatches (colour tags use the one palette, js/core/colors.js)
+      const customWrap = f.custom === false ? null : h('span', { class: 'color-custom', title: 'Custom color' }, custom);
       const sw = swatches.map(c => {
         const s = h('button', { class: 'swatch', style: { '--c': c }, title: c, 'aria-label': 'Color ' + c, onclick: () => { call('onChange', c); mark(c); } });
         keepFocusOnClick(s);
@@ -202,11 +203,11 @@ function build(f) {
       custom.addEventListener('change', () => { if (b.def.onInput) call('onChange', custom.value); });
       const mark = v => {
         none?.classList.toggle('active', !v);
-        if (!v) { sw.forEach(s => s.classList.remove('active')); customWrap.classList.remove('active'); return; }
+        if (!v) { sw.forEach(s => s.classList.remove('active')); customWrap?.classList.remove('active'); return; }
         const hx = toHex(v).toLowerCase();
         let found = false;
         sw.forEach((s, i) => { const on = swatches[i].toLowerCase() === hx; s.classList.toggle('active', on); found ||= on; });
-        customWrap.classList.toggle('active', !found);
+        customWrap?.classList.toggle('active', !found);
         if (!found) custom.value = hx;
       };
       mark(f.value);

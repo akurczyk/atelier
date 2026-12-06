@@ -16,8 +16,9 @@ import { people, ME } from './people.js';
 import { createMessage, account } from './mailstore.js';
 
 export const FOLDER = 'calendar';
-const COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f97316', '#06b6d4', '#eab308', '#ef4444', '#64748b'];
-const NAMED = { work: '#3b82f6', home: '#10b981', personal: '#8b5cf6' };
+// calendar colours come from the one palette (js/core/colors.js)
+const COLORS = ['#3b82f6', '#22c55e', '#8b5cf6', '#f97316', '#14b8a6', '#eab308', '#ef4444', '#64748b'];
+const NAMED = { work: '#3b82f6', home: '#22c55e', personal: '#8b5cf6' };
 const fileName = t => `${String(t || 'New Event').trim().replace(/\//g, '-') || 'New Event'}.ics`;
 const uidFor = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36) + '@atelier.example';
 
@@ -95,7 +96,7 @@ export function calendars() {
     if (!out.length || vfs.children(FOLDER).some(n => n.kind === 'event')) out.push({ id: FOLDER, name: 'Calendar', color: r.meta?.color || '#64748b', visible: r.meta?.visible !== false });
   }
   out.push({ id: BIRTHDAYS, name: 'Birthdays', color: '#ec4899', visible: view.data.settings.birthdays !== false, virtual: true });
-  if (tasks().length) out.push({ id: TASKS, name: 'Tasks', color: '#3b5bdb', visible: view.data.settings.tasks !== false, virtual: true });
+  if (tasks().length) out.push({ id: TASKS, name: 'Tasks', color: '#14b8a6', visible: view.data.settings.tasks !== false, virtual: true });
   out.forEach(c => known.add(c.id));
   return (calCache = out);
 }
@@ -278,7 +279,7 @@ export function removeEvent(id) { if (vfs.get(id)) vfs.remove(id); }
 export function createCalendar(name) {
   const dir = ensureRoot();
   const i = vfs.children(dir).filter(n => n.type === 'dir').length;
-  return vfs.create(dir, name, { type: 'dir', meta: { calendar: true, color: ['#f97316', '#06b6d4', '#eab308', '#ef4444', '#64748b'][i % 5], visible: true } });
+  return vfs.create(dir, name, { type: 'dir', meta: { calendar: true, color: ['#f97316', '#14b8a6', '#eab308', '#ef4444', '#64748b'][i % 5], visible: true } });
 }
 /** Colour / visibility of a calendar (folder meta) or of Birthdays (view prefs). */
 export function setCalendar(id, patch) {

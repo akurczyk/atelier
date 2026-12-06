@@ -15,6 +15,7 @@ import {
 } from './lib/calstore.js';
 import { sortedContacts, avatarOf, byEmail } from './lib/people.js';
 import { vfs } from '../core/vfs.js';
+import { COLORS } from '../core/colors.js';
 
 const DAY = 864e5;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -776,7 +777,7 @@ class Calendar {
     // 3 · collapsed: calendars and view options
     sections.push({ title: 'Calendars', collapsed: true, fields: [
       { type: 'list', id: 'cals', items: calendars().map(c => ({ id: c.id, label: c.name, sub: c.visible ? 'Shown' : 'Hidden', color: c.color, active: c.visible, action: e2 => (e2?.altKey && !c.virtual ? this.ctx.open('files', { id: c.id }) : setCalendar(c.id, { visible: !c.visible })) })) },
-      e && !e.readOnly && e.cal && list.length === 1 ? { type: 'color', id: 'calcolor', label: `Color of “${calOf(e.cal).name}”`, value: calOf(e.cal).color, onChange: v => { if (v) setCalendar(e.cal, { color: v }); } } : null,
+      e && !e.readOnly && e.cal && list.length === 1 ? { type: 'color', id: 'calcolor', label: `Color of “${calOf(e.cal).name}”`, value: calOf(e.cal).color, swatches: COLORS.map(c => c.color), custom: false, onChange: v => { if (v) setCalendar(e.cal, { color: v }); } } : null,
       { type: 'buttons', id: 'newcal', grow: true, buttons: [{ label: 'New Calendar…', icon: 'plus', action: () => this.newCalendar() }, { icon: 'folder', title: 'Show in Files', action: () => { const c = e && !e.readOnly && e.cal && vfs.get(e.cal) ? e.cal : FOLDER; if (vfs.get(c)) this.ctx.reveal(c); else this.ctx.open('files', { id: 'root' }); } }] },
     ] });
     sections.push({ title: 'View Options', collapsed: true, fields: [

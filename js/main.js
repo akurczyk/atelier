@@ -34,11 +34,11 @@ seedWelcome();
 openWelcome();
 window.__atelierBooted = true; // windows are never restored: only the welcome document opens
 
-/** Put Atelier.pdf into Home/Documents once per profile; a user who deletes it keeps it deleted. */
+/** Put Atelier.pdf on the Desktop once per profile; a user who deletes it keeps it deleted. */
 function seedWelcome() {
   if (load('welcomeSeeded', false)) return;
   if (!vfs.get(WELCOME_PDF.id)) {
-    const parent = vfs.get('documents')?.type === 'dir' ? 'documents' : 'root';
+    const parent = vfs.get('desktop')?.type === 'dir' ? 'desktop' : 'root';
     vfs.create(parent, WELCOME_PDF.name, { id: WELCOME_PDF.id, kind: 'pdf', src: WELCOME_PDF.src, tags: ['blue'] });
   }
   save('welcomeSeeded', true);

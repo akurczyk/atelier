@@ -7,7 +7,9 @@ import { bus } from '../core/bus.js';
 import { load, save } from '../core/storage.js';
 import { shortWhen } from './lib/store.js';
 
-const COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#a855f7', '#ec4899'];
+import { COLORS, colorEntry } from '../core/colors.js';
+// A note's colour is its file's colour tag (the shared palette); older notes kept it in meta.color.
+const noteColor = n => colorEntry(n.tags?.[0])?.color || colorEntry(n.meta?.color)?.color || null;
 const FONTS = { sans: 'var(--font)', serif: 'var(--font-serif)', mono: 'var(--font-mono)' };
 const prefs = Object.assign({ tint: true, font: 'sans', size: 16 }, load('notes-prefs', {}));
 const savePrefs = () => { save('notes-prefs', prefs); bus.emit('notes-prefs'); };
@@ -128,6 +130,12 @@ class Notes {
     if (!n) return;
     vfs.update(n.id, { meta: { ...n.meta, ...patch }, modified: n.modified });
   }
+  setColor(v) {
+    const n = this.node;
+    if (!n) return;
+    const { color, ...meta } = n.meta || {};
+    vfs.update(n.id, { tags: v ? [colorEntry(v).id] : [], meta, modified: n.modified });
+  }
   duplicate() {
     const n = this.node;
     if (!n) return;
@@ -185,7 +193,7 @@ class Notes {
         { type: 'text', id: 'q', icon: 'search', value: this.q, placeholder: 'Search notes', onInput: v => { this.q = v; this.emit(); } },
         { type: 'list', id: 'list', maxRows: 8, empty: q ? 'No notes match.' : 'No notes yet.',
           items: list.map(x => ({ id: x.id, label: x.id === this.id ? noteTitle({ content: this.area.value }) : noteTitle(x), sub: (x.meta.pinned ? 'Pinned · ' : '') + shortWhen(x.modified) + (snippet(x) ? ' · ' + snippet(x) : ''),
-            color: x.meta.color || undefined, icon: x.meta.color ? undefined : x.meta.pinned ? 'pin' : 'note', active: x.id === this.id, action: e => this.show(x.id, e?.altKey) })) },
+            color: noteColor(x) || undefined, icon: noteColor(x) ? undefined : x.meta.pinned ? 'pin' : 'note', active: x.id === this.id, action: e => this.show(x.id, e?.altKey) })) },
         { type: 'note', id: 'althint', text: 'Alt-click opens in a new window.' },
       ] },
     ];
@@ -194,7 +202,7 @@ class Notes {
     // 2 · open: this note
     sections.push({ title: 'This Note', fields: [
       { type: 'toggle', id: 'pin', label: 'Pinned to the top', value: !!n.meta.pinned, onChange: v => this.setMeta({ pinned: v }) },
-      { type: 'color', id: 'color', label: 'Color tag', value: n.meta.color || null, allowNone: true, noneLabel: 'No color', swatches: COLORS, onChange: v => this.setMeta({ color: v }) },
+      { type: 'color', id: 'color', label: 'Color tag', value: noteColor(n), allowNone: true, noneLabel: 'No color', swatches: COLORS.map(c => c.color), custom: false, onChange: v => this.setColor(v) },
       { type: 'buttons', id: 'acts', grow: true, buttons: [
         { label: 'Duplicate', icon: 'copy', action: () => this.duplicate() },
         { icon: 'mail', title: 'Send by Email', action: () => this.mailIt() },

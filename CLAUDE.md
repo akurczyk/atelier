@@ -19,7 +19,7 @@ simplified and all their data is fake. See README.md for the user-facing tour.
   - `(await import('/js/core/settings.js')).settings.set('theme', 'dark')`
   - Dock buttons: `#dock .dock-sys[aria-label="Launcher"]`, `[aria-label="All Windows"]`.
 - Each Playwright context starts with empty localStorage, so you get fresh seed data. On start
-  the desktop shows one window: the welcome document `Home/Documents/Atelier.pdf` in Preview
+  the desktop shows one window: the welcome document `Home/Desktop/Atelier.pdf` in Preview
   (Settings → Startup). In scenarios close it with `wm.list().forEach(w => wm.close(w.id))`, or
   preset `localStorage['atelier.v1.settings'] = '{"welcomeAtStartup":false}'` via addInitScript.
 - The welcome PDF is generated: `node tools/makedoc.mjs [--no-shots]` (sources in `tools/doc/`).

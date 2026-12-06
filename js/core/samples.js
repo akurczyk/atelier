@@ -151,11 +151,11 @@ export const stationery = [
   ['To-do.txt', 'To do\n\n[ ] \n[ ] \n[ ] '],
 ];
 
-// Notes (plain text files in Home/Notes, shown by the Notes app). [name, text, meta]
+// Notes (plain text files in Home/Notes, shown by the Notes app). [name, text, meta, colour tags]
 export const sampleNotes = [
-  ['Ideas.txt', 'Ideas\n\n- A Dock that remembers where each window was\n- Window colors that follow a project\n- “Deliver” a file by pushing it into a corner\n- Stationery: a template is just a document in a folder\n- Calm notifications: one line, then gone', { pinned: true, color: '#eab308' }],
-  ['Groceries.txt', 'Groceries\n\nCoffee beans\nOat milk\nLemons\nFresh basil\nVinho verde for Sunday lunch at Mãe’s', { color: '#22c55e' }],
-  ['Book club.txt', 'Book club (Lena’s list)\n\n1. The Design of Everyday Things\n2. A Pattern Language\n3. The Humane Interface — Raskin\n4. Lost in Thought\n\nJonas still has my copy of 2.', { color: '#3b82f6' }],
+  ['Ideas.txt', 'Ideas\n\n- A Dock that remembers where each window was\n- Window colors that follow a project\n- “Deliver” a file by pushing it into a corner\n- Stationery: a template is just a document in a folder\n- Calm notifications: one line, then gone', { pinned: true }, ['yellow']],
+  ['Groceries.txt', 'Groceries\n\nCoffee beans\nOat milk\nLemons\nFresh basil\nVinho verde for Sunday lunch at Mãe’s', {}, ['green']],
+  ['Book club.txt', 'Book club (Lena’s list)\n\n1. The Design of Everyday Things\n2. A Pattern Language\n3. The Humane Interface — Raskin\n4. Lost in Thought\n\nJonas still has my copy of 2.', {}, ['blue']],
   ['Climbing log.txt', 'Climbing log\n\nThu — new wall with Tomás, orange overhang: 2 falls, then sent it.\nMon — endurance laps, forearms gone.', {}],
   ['Wi-Fi at the studio.txt', 'Wi-Fi at the studio\n\nNetwork: atelier-guest\nPassword: on the whiteboard by the door', { pinned: true }],
 ];
@@ -235,7 +235,7 @@ export function seedHome(mk) {
   seedSmartFolders(mk);
 
   const notes = mk('root', 'Notes', { type: 'dir', id: 'notes' });
-  sampleNotes.forEach(([name, content, meta], i) => mk(notes.id, name, { content, meta: { note: true, ...meta }, modified: Date.now() - i * 5e6 }));
+  sampleNotes.forEach(([name, content, meta, tags], i) => mk(notes.id, name, { content, tags, meta: { note: true, ...meta }, modified: Date.now() - i * 5e6 }));
 
   mk(dl.id, 'Ticket QX4-118.txt', { content: 'Nordic Rail — e-ticket\n\nStockholm C → Göteborg C\nDeparture 08:12, platform 14\nCar 4, seat 31 (window)\nBooking reference QX4-118\n\nPassenger: Alex Morgan', ...ago(10) });
   mk(dl.id, 'Fish stew (Mãe’s recipe).txt', { content: 'Caldeirada — Mãe’s fish stew\n\n2 onions, 3 tomatoes, 1 green pepper\n4 potatoes, in thick slices\n1 kg firm white fish, plus a few prawns\nOlive oil, white wine, bay leaf, parsley\n\nLayer everything in the pot, oil and wine over the top, lid on, low heat for 40 minutes. Do not stir — shake the pot.', ...ago(50) });
